@@ -39,7 +39,7 @@
   };
   // large file: the real values (and how many there are) of every column the sample took for a category, counted over EVERY row
   A.refine = function (cat, V, total) {
-    cat.forEach(function (c) { var v = V && V[c.i]; if (!v) return; var capV = c.p && c.p.year ? 80 : (c.p && !c.p.numeric && total && v.distinct > 40 && v.distinct <= 1500 && v.distinct <= 0.2 * total ? 1500 : 40);   // as in catalog(): a column of 124 crops is a category with its values known
+    cat.forEach(function (c) { var v = V && V[c.i]; if (!v) return; var capV = c.p && c.p.year ? 80 : (c.p && !c.p.numeric && total && v.distinct > 40 && v.distinct <= 1500 && v.distinct <= 0.2 * total && !(c.avgLen >= 30) ? 1500 : 40);   // as in catalog(): a column of 124 crops is a category with its values known
       c.vals = (v.distinct >= 2 && v.distinct <= capV && c.catOk) ? v.values.map(function (x) { return x[0]; }) : null; c.cat = !!c.vals; });
     return cat;
   };
