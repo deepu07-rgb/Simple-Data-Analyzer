@@ -216,6 +216,8 @@
       qs = qs.reduce(function (acc, x) { if (acc.length && !own.test(x)) acc[acc.length - 1] += ' and ' + x; else acc.push(x); return acc; }, []);
       if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');
+      var had = D().count(), fresh = /\b(make|build|create|prepare|design|generate|draw|set up|setup|start|new)\b/i.test(s);   // “make a dashboard with …” starts a new one; “add … to the dashboard” adds
+      if (had && fresh) { D().clear(); D().setTiles([]); D().setFindings([]); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Starting a new dashboard (the earlier ' + had + ' chart' + (had === 1 ? '' : 's') + ' are replaced). To keep them, say “add … to the dashboard” instead.', 'नया डैशबोर्ड शुरू हो रहा है (पहले के ' + had + ' चार्ट बदल जाएँगे)। उन्हें रखना हो तो “add … to the dashboard” कहें।')) + '</div>'); }
       return runList(ctx, qs).then(function (r) { report(r, true); });
     }
     // add (a chart question) to the dashboard
