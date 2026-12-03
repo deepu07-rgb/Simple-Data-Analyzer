@@ -106,6 +106,7 @@
   // ------------------------------------------------------------ building
   BC.build = function (type, spec, env) {
     var big = B(), H = big.headers, sc = scope();
+    if (spec._filters && spec._filters.length) sc = Object.assign({}, sc, { filters: sc.filters.concat(spec._filters) });   // extra conditions from a chat question
     function done(out, matched, extra) { out.big = Object.assign({ matched: matched }, extra || {}); return out; }
     if (BC.isAgg(type) && spec.bands && spec.x >= 0 && !isTime(spec) && !spec._bandsReady) {          // bands need the true min and max of the whole column
       return api('/api/engine/' + big.ds + '/chart', Object.assign({ kind: 'hist', col: spec.x, bins: 2 }, sc)).then(function (h) {

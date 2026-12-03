@@ -893,63 +893,12 @@
       <div class="panel" id="intelligence-panel">
         <div class="panel-header"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>Intelligence Engine</h3><button class="panel-close" onclick="closePanel('intelligence')">&#215;</button></div>
         <div class="panel-body">
-          <!-- ── AI Chat Interface (Patch 8) ── -->
+          <!-- ── Chat with your data (replaces the older AI chat box) ── -->
           <div style="background:linear-gradient(135deg,var(--accent-light),var(--bg-primary));border-radius:12px;padding:14px;margin-bottom:14px;border:1px solid var(--border)">
-            <!-- Status row -->
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px">
-              <div style="font-size:12px;font-weight:700;color:var(--accent)">&#129504; Ask Your Data / डेटा से पूछें</div>
-              <div id="chat-api-indicator" style="font-size:10.5px;padding:3px 9px;border-radius:20px;background:var(--bg-primary);border:1px solid var(--border);color:var(--text-muted);cursor:pointer" onclick="checkOllamaStatus()" title="Local AI status">&#129504; Checking...</div>
-            </div>
-            <!-- Language row -->
-            <div class="chat-lang-row">
-              <span style="font-size:11px;color:var(--text-muted);font-weight:600">Input:</span>
-              <button class="chat-lang-btn active" id="chat-in-en" onclick="setChatInputLang('en')">EN</button>
-              <button class="chat-lang-btn" id="chat-in-hi" onclick="setChatInputLang('hi')">हिंदी</button>
-              <span style="font-size:11px;color:var(--text-muted);font-weight:600;margin-left:6px">Output:</span>
-              <select class="chat-out-select" id="chat-out-lang">
-                <option value="auto">Auto / स्वचालित</option>
-                <option value="en">English</option>
-                <option value="hi">हिंदी</option>
-              </select>
-            </div>
-            <!-- Tone preset selector (Batch 21) -->
-            <div class="tone-preset-bar">
-              <span class="tone-preset-label">Voice / स्वर:</span>
-              <button type="button" class="tone-btn active" id="tone-friendly" onclick="_toneSelect('friendly')">&#128172; Friendly</button>
-              <button type="button" class="tone-btn" id="tone-official" onclick="_toneSelect('official')">&#128203; Official</button>
-              <button type="button" class="tone-btn" id="tone-executive" onclick="_toneSelect('executive')">&#9889; Brief</button>
-            </div>
-            <!-- Textarea -->
-            <textarea id="ai-query-input" rows="3" id="ai-query-input"
-              placeholder="e.g.: Show top 5 employees by salary&#10;उदाहरण: सबसे अधिक वेतन वाले 5 कर्मचारी दिखाएं"
-              style="width:100%;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;font-family:inherit;background:var(--card-bg);color:var(--text-primary);resize:vertical;line-height:1.5;box-sizing:border-box"
-              onkeydown="if(event.ctrlKey&&event.key==='Enter')runAIQuery()"></textarea>
-            <div style="display:flex;gap:6px;margin-top:8px">
-              <button class="tb-btn primary" onclick="runAIQuery()" style="flex:1;justify-content:center;height:34px">
-                &#128269; Ask &nbsp;<span style="font-size:10px;opacity:.7">Ctrl+Enter</span>
-              </button>
-              <button class="tb-btn" onclick="clearAIChat()" title="Clear chat" style="height:34px;padding:0 12px">&#128465;</button>
-            </div>
+            <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px">&#128172; Chat with your data / डेटा से बातचीत</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">Ask in English, हिंदी or Hinglish. Answers are counted from your rows, with a chart and a table. / अंग्रेज़ी, हिंदी या हिंग्लिश में पूछें।</div>
+            <button class="tb-btn primary" id="openChatBtn" onclick="STL.openChat()" style="width:100%;justify-content:center;height:36px">&#128172; Open the chat / बातचीत खोलें</button>
           </div>
-          <!-- Chat Response Area -->
-          <div id="ai-response-area" style="display:none;margin-bottom:12px">
-            <div id="ai-explanation" class="chat-response-card">
-              <div class="response-source local" id="ai-source-label">&#128311; Local Analysis</div>
-              <div id="ai-explanation-text" style="color:var(--text-primary);line-height:1.6"></div>
-            </div>
-            <div id="ai-action-buttons"></div>
-          </div>
-          <!-- Query History -->
-          <div id="ai-query-history" style="margin-bottom:10px">
-            <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:5px">Recent / हाल की</div>
-            <div id="ai-history-list"></div>
-          </div>
-          <!-- Suggestion Chips -->
-          <div style="margin-bottom:14px">
-            <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px">Quick Examples / उदाहरण</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px" id="ai-suggestion-chips"></div>
-          </div>
-          <hr style="border:none;border-top:1px solid var(--border);margin:0 0 12px">
           <!-- ── Existing Intelligence Tabs ── -->
           <div class="intel-tabs">
             <div class="intel-tab active" onclick="switchIntelTab('forecast',this)">&#128200; Forecast</div>

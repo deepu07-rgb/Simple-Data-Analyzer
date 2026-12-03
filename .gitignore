@@ -77,3 +77,7 @@ runtime/stellura.pid
 runtime/ollama_started_by_stellura
 .pytest_cache/
 dist/
+
+# local AI model files (large; installed separately)
+models/
+*.gguf

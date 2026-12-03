@@ -79,4 +79,6 @@
 @file js/charts/66-drivers.js
 @file js/charts/67-column-checks.js
 @file js/tasks/43-smart-analysis.js
+@file js/tasks/44-hindi-typing.js
+@file js/tasks/45-chat.js
 @file html/90-tail.html

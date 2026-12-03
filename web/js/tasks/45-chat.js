@@ -1,0 +1,347 @@
+// =====================================================================
+//  CHAT WITH YOUR DATA  /  डेटा से बातचीत
+//  A side panel with a conversation. Each question (English, Hindi, or Hinglish typed in English letters)
+//  is understood by rules (STL.hindi.hinglish -> STL.ask.parse); the answer is COMPUTED by the app from the rows
+//  (in the browser, or by the engine over every row of a large file) and shown as a card: the number, a chart,
+//  a table, what was used, and a Download menu. Follow-ups use the last question ("only Jaipur", "as a pie").
+//  Nothing leaves the computer. When the rules cannot read a question, the optional local AI model may be asked
+//  to read it into a plan (STL.chat.ai); the model never produces a number.
+// =====================================================================
+(function (root) {
+  'use strict';
+  var STL = root.STL;
+  if (!root.document || !STL.ui || !STL.ask || !STL.hindi) return;
+  var U = STL.ui, T = U.T, esc = U.esc, A = STL.ask, HI = STL.hindi;
+  function $(id) { return document.getElementById(id); }
+  function CH() { return STL.charts; }
+  function fmt(n, d) { return CH().indian(Math.round(n * Math.pow(10, d || 0)) / Math.pow(10, d || 0), d || 0); }
+  function num2(x) { return x === null || x === undefined || !isFinite(x) ? '–' : fmt(x, Math.abs(x) < 100 ? 2 : 0); }
+  function isHi() { return T('0', '1') === '1'; }
+  function big() { return !!(root.BIG && BIG.active && BIG.ds); }
+  var C = STL.chat = { msgs: [], last: null, ctx: null, charts: [] };
+
+  // ------------------------------------------------------------ what the open file holds (rebuilt when the file changes)
+  function sig() { return big() ? 'B' + BIG.ds : 'S' + (typeof headers !== 'undefined' ? headers.join('\u0001') : '') + '|' + (typeof rawData !== 'undefined' ? rawData.length : 0); }
+  function context() {
+    if (C.ctx && C.ctx.sig === sig()) return Promise.resolve(C.ctx);
+    if (!big() && !U.hasData()) return Promise.reject(new Error(T('Open a file first — then ask me anything about it.', 'पहले फ़ाइल खोलें — फिर उसके बारे में कुछ भी पूछें।')));
+    var make = function (H, R) {
+      var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat) }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; return C.ctx; };
+      if (!big()) return Promise.resolve(fin());
+      var ids = cat.filter(function (c) { return c.catOk && c.p.distinct >= 2; }).map(function (c) { return c.i; }).slice(0, 60);
+      return STL.bigCharts.values(ids).then(function (V) { A.refine(cat, V); return fin(); }).catch(fin);
+    };
+    if (big()) {
+      var go = function () { return make(BIG.headers, STL.bigCharts.sample.rows); };
+      return STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample().then(go) : go();
+    }
+    return make(headers, rawData);
+  }
+
+  // ------------------------------------------------------------ understanding: rules first (Hinglish -> parser words), with the last question for follow-ups
+  var FOLLOW = /^\s*(and|aur|ab|sirf|only|just|what about|how about|for|usme|usmein|unme|unmein|isme|ismein|inme|inmein|phir|fir)\b|^\s*(केवल|सिर्फ़|सिर्फ|अब|और|इसमें|उसमें|इनमें|उनमें|फिर)/i;
+  var AS_TYPE = [[/\b(pie|donut|doughnut|gol|पाई)\b|पाई चार्ट|गोल/i, 'pie'], [/\b(line|rekha)\b|रेखा/i, 'line'], [/\b(bar|horizontal|pattी)\b|पट्टी/i, 'bar'], [/\b(column|khamba|vertical)\b|स्तंभ/i, 'column'], [/\btreemap\b/i, 'treemap'], [/\b(table|talika|list|soochi|suchi)\b|तालिका|सूची/i, 'table']];
+  function wantType(q) { for (var i = 0; i < AS_TYPE.length; i++) if (AS_TYPE[i][0].test(q)) return AS_TYPE[i][1]; return null; }
+  C.understand = function (q, ctx) {
+    var raw = String(q || '').trim(), roman = /[a-z]/i.test(raw), hasDeva = /[ऀ-ॿ]/.test(raw);
+    var nq = raw, read = null;
+    if (roman && (HI.isHinglish(raw) || ctx.dict.size)) { var h = HI.hinglish(raw, ctx.H, ctx.cat); if (h.changed) { nq = h.q; read = h; } }
+    if (/\b(total|average|median)\b/.test(nq)) nq = nq.replace(/\bhow many\b/g, ' ').replace(/\s+/g, ' ').trim();
+    var res = A.parse(nq, ctx.H, ctx.R, ctx.cat);
+    if (nq !== raw && (!res.intent || res.intent === 'none' || res.conf < 0.6)) { var r0 = A.parse(raw, ctx.H, ctx.R, ctx.cat); if (r0.conf > res.conf) { res = r0; nq = raw; read = null; } }
+    var follow = false, onlyType = wantType(raw);
+    if (C.last) {
+      var shortQ = A.words(raw).length <= 5, noCols = !(res.cols && res.cols.length) || (res.vals && res.vals.length && res.cols.length === res.vals.length);
+      // "as a pie" / "पाई चार्ट में दिखाओ": the same answer, drawn another way
+      if (onlyType && noCols && shortQ && ['count_by', 'agg_by', 'top', 'trend'].indexOf(C.last.res.intent) >= 0) return { res: C.last.res, nq: C.last.nq, read: read, follow: true, type: onlyType, base: C.last };
+      var adds = (res.vals && res.vals.length) || (res.cols && res.cols.length);
+      if (onlyType && noCols && shortQ) return { res: { intent: 'none', conf: 0, say: T('That answer is not a chart. Ask for a figure by group, for example “… by …”, and then ask for a pie or a table.', 'वह उत्तर चार्ट नहीं है। किसी समूह के अनुसार आँकड़ा पूछें, जैसे “… के अनुसार …”, फिर पाई या तालिका माँगें।') }, nq: raw, read: read, follow: false, type: null };
+      if ((FOLLOW.test(raw) && adds) || (shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
+        var r2 = A.parse(C.last.nq + ' ' + nq, ctx.H, ctx.R, ctx.cat);
+        if (r2.conf >= 0.6 && r2.intent !== 'none') { res = r2; nq = C.last.nq + ' ' + nq; follow = true; }
+      }
+    }
+    return { res: res, nq: nq, read: read, follow: follow, type: onlyType };
+  };
+
+  // ------------------------------------------------------------ computing (never by a model)
+  function rowsWhere(R, conds) {
+    var C2 = CH();
+    return R.map(function (_, i) { return i; }).filter(function (i) { var r = R[i]; return (conds || []).every(function (c) {
+      var v = String(r[c.col] == null ? '' : r[c.col]); if (c.op === 'eqcol') { var a1 = C2.num(r[c.col]), b1 = C2.num(r[c.col2]); return a1 !== null && b1 !== null && a1 === b1; }
+      if (c.op === 'empty') return v.trim() === ''; if (c.op === 'word') return v.toLowerCase().replace(/[^a-z0-9ऀ-ॿ']+/g, ' ').split(' ').indexOf(c.value) >= 0; if (c.op === 'contains') return v.toLowerCase().indexOf(c.value) >= 0; return v.trim() === String(c.value).trim();
+    }); });
+  }
+  function reduce(v, fn) { if (!v.length) return null; if (fn === 'sum') return v.reduce(function (a, b) { return a + b; }, 0); if (fn === 'median') { var s = v.slice().sort(function (a, b) { return a - b; }); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; } return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
+  function fnWord(fn) { return fn === 'sum' ? T('Total', 'कुल') : fn === 'median' ? T('Median', 'माध्यिका') : fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('Share', 'हिस्सा') : T('Average', 'औसत'); }
+  function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” = “' + c.value + '”'; }).join(T(' and ', ' और ')); }
+
+  function scalar(ctx, I) {
+    var conds = (I.conds || []).filter(function (c) { return c.col !== I.y || I.intent === 'count'; });
+    if (ctx.big) {
+      return STL.bigCharts.scalar(I.intent === 'count' ? -1 : I.y, I.intent === 'count' ? 'count' : (I.intent === 'distinct' ? 'distinct' : I.fn), conds).then(function (r) {
+        return { value: I.intent === 'count' ? r.n : r.value, n: r.n, total: r.total, conds: conds };
+      });
+    }
+    var idx = rowsWhere(ctx.R, conds), C2 = CH();
+    if (I.intent === 'count') return Promise.resolve({ value: idx.length, n: idx.length, total: ctx.R.length, conds: conds });
+    if (I.intent === 'distinct') { var seen = {}, k = 0, filled = 0; idx.forEach(function (i) { var v = String(ctx.R[i][I.y] == null ? '' : ctx.R[i][I.y]).trim(); if (v === '') return; filled++; if (!seen[v]) { seen[v] = 1; k++; } }); return Promise.resolve({ value: k, n: filled, total: ctx.R.length, conds: conds }); }
+    var v = []; idx.forEach(function (i) { var x = C2.num(ctx.R[i][I.y]); if (x !== null) v.push(x); });
+    return Promise.resolve({ value: reduce(v, I.fn), n: v.length, total: ctx.R.length, conds: conds });
+  }
+  function chartSpec(I) {
+    if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: 'desc' } };
+    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [{ col: I.y, fn: I.fn }], time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? 'month' : undefined, sort: 'label' } };
+    if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
+    if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };
+    return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.intent === 'top' ? 12 : 0, minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
+  }
+  function grouped(ctx, I, type) {
+    var cs = chartSpec(I), conds = (I.extraConds || []), env = { hi: isHi() };
+    type = type && type !== 'table' ? type : cs.type;
+    if (ctx.big) {
+      var spec = Object.assign({}, cs.spec, { _filters: conds.map(function (c) { return { col: c.col, op: 'ieq', value: c.value }; }) });
+      return STL.bigCharts.build(type, spec, env).then(function (out) { out.type = type; out.spec = spec; out.n = out.data ? out.data.rowsUsed : null; out.conds = conds; return out; });
+    }
+    var idx = rowsWhere(ctx.R, conds);
+    return Promise.resolve().then(function () { var out = CH().build(type, cs.spec, ctx.H, ctx.R, idx, env); out.type = type; out.spec = cs.spec; out.n = idx.length; out.conds = conds; return out; });
+  }
+
+  // ------------------------------------------------------------ the panel
+  var CSS = '#chatPanel{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);z-index:9000;background:var(--card-bg,#fff);color:var(--text-primary,#0f172a);border-left:1px solid var(--border,#e2e8f0);box-shadow:-12px 0 32px rgba(15,23,42,.16);display:flex;flex-direction:column;font-size:14px}' +
+    '#chatPanel .ch-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border,#e2e8f0);background:linear-gradient(135deg,#6d5bd0,#14a38b);color:#fff}' +
+    '#chatPanel .ch-head b{font-size:15px;flex:1}#chatPanel .ch-head button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:13px}' +
+    '#chatThread{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg-primary,#f8fafc)}' +
+    '.ch-me{align-self:flex-end;max-width:85%;background:#6d5bd0;color:#fff;padding:8px 12px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;word-break:break-word}' +
+    '.ch-card{align-self:stretch;background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px 14px 14px 4px;padding:10px 12px;box-shadow:0 1px 3px rgba(15,23,42,.06)}' +
+    '.ch-card .prj-h{display:flex;align-items:center;gap:6px;margin:-2px 0 6px}.ch-card .prj-h b{font-size:13px;color:#6d5bd0;flex:1}' +
+    '.ch-big{font-size:26px;font-weight:800;color:#0f766e;margin:4px 0}.ch-say{font-size:12px;color:var(--text-muted,#64748b)}.ch-used{font-size:11.5px;color:var(--text-muted,#64748b);margin-top:6px;border-top:1px dashed var(--border,#e2e8f0);padding-top:5px}' +
+    '.ch-card .prj-h .dl-btn{font-size:12px!important;padding:3px 9px!important;height:auto!important;line-height:1.4!important;margin:0!important}' +
+    '.ch-ai{color:#b45309}.ch-head-line{font-weight:700;margin:4px 0}.ch-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ch-acts .tb-btn{font-size:12px}' +
+    '.ch-chart{height:280px;margin-top:6px}.ch-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}.ch-tbl td,.ch-tbl th{border-bottom:1px solid var(--border,#eef2f7);padding:4px 6px;text-align:left}.ch-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}' +
+    '#chatFoot{border-top:1px solid var(--border,#e2e8f0);padding:8px 10px 10px;background:var(--card-bg,#fff)}#chatRow{display:flex;gap:6px;align-items:flex-end}' +
+    '#chatIn{flex:1;resize:none;min-height:42px;max-height:120px;border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:10px;font:15px/1.4 inherit;background:var(--bg-primary,#fff);color:inherit;font-family:inherit}' +
+    '#chatSend{height:42px;min-width:56px;border:0;border-radius:10px;background:#6d5bd0;color:#fff;font-size:18px;cursor:pointer}' +
+    '.hk-bar{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}.hk-modes{display:inline-flex;border:1px solid var(--border,#cbd5e1);border-radius:8px;overflow:hidden}' +
+    '.hk-m{border:0;background:transparent;padding:4px 10px;cursor:pointer;font-size:12.5px;color:inherit}.hk-m.on{background:#6d5bd0;color:#fff}.hk-sug{display:flex;gap:4px;flex-wrap:wrap;align-items:center}' +
+    '.hk-s{border:1px solid #c7bff0;background:#f4f2ff;color:#3b2f91;border-radius:7px;padding:2px 8px;cursor:pointer;font-size:14px}.hk-s.first{border-color:#6d5bd0;font-weight:700}.hk-hint{color:var(--text-muted,#94a3b8);font-size:11px}' +
+    '.hk-kb{margin-bottom:6px;padding:6px;border:1px solid var(--border,#e2e8f0);border-radius:10px;background:var(--bg-primary,#f8fafc)}.hk-row{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:3px}' +
+    '.hk-k{min-width:30px;height:30px;border:1px solid var(--border,#cbd5e1);border-radius:6px;background:var(--card-bg,#fff);cursor:pointer;font-size:16px;color:inherit}.hk-wide{flex:1}' +
+    '#chatFab{position:fixed;right:18px;bottom:18px;z-index:8000;border:0;border-radius:28px;padding:12px 18px;background:linear-gradient(135deg,#6d5bd0,#14a38b);color:#fff;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(109,91,208,.35);cursor:pointer}' +
+    '.ch-ex{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ch-ex button{border:1px solid var(--border,#cbd5e1);background:var(--card-bg,#fff);border-radius:16px;padding:4px 10px;font-size:12.5px;cursor:pointer;color:inherit}';
+  function ensureCss() { if (!$('chatCss')) { var s = document.createElement('style'); s.id = 'chatCss'; s.textContent = CSS; document.head.appendChild(s); } }
+
+  STL.openChat = function (q) {
+    ensureCss(); var p = $('chatPanel');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'chatPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat');
+      p.innerHTML = '<div class="ch-head"><span style="font-size:20px">💬</span><b>' + T('Chat with your data', 'डेटा से बातचीत') + '</b><button id="chatNew" title="' + esc(T('New conversation', 'नई बातचीत')) + '">↺</button><button id="chatX" aria-label="close">×</button></div>' +
+        '<div id="chatThread"></div><div id="chatFoot"><div id="chatType"></div><div id="chatRow"><textarea id="chatIn" rows="1" lang="hi" placeholder="' + esc(T('Ask in English, हिंदी or Hinglish — e.g. “jile ke hisab se kul rashi”', 'अंग्रेज़ी, हिंदी या हिंग्लिश में पूछें — जैसे “ज़िले के अनुसार कुल राशि”')) + '"></textarea><button id="chatSend" aria-label="send">➤</button></div></div>';
+      document.body.appendChild(p);
+      var inp = $('chatIn');
+      C.typer = HI.attach(inp, $('chatType'));
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      inp.addEventListener('input', function () { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
+      $('chatSend').onclick = function () { C.typer.flush(); send(); };
+      $('chatX').onclick = function () { p.style.display = 'none'; var f = $('chatFab'); if (f) f.style.display = ''; };
+      $('chatNew').onclick = function () { C.charts.forEach(function (c) { try { c.dispose(); } catch (e) {} }); C.charts = []; C.last = null; $('chatThread').innerHTML = ''; welcome(); };
+      welcome();
+    }
+    p.style.display = 'flex'; var fab = $('chatFab'); if (fab) fab.style.display = 'none';
+    setTimeout(function () { var i = $('chatIn'); if (i) i.focus(); }, 30);
+    if (q) { $('chatIn').value = q; send(); }
+  };
+  function scrollDown() { var th = $('chatThread'); if (th) th.scrollTop = th.scrollHeight; }
+  function addMe(text) { var d = document.createElement('div'); d.className = 'ch-me'; d.textContent = text; $('chatThread').appendChild(d); scrollDown(); }
+  function addCard(title, html) {
+    var d = document.createElement('div'); d.className = 'ch-card'; d.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + html; $('chatThread').appendChild(d);
+    if (STL.dl && STL.dl.attach) STL.dl.attach(d, title);
+    scrollDown(); return d;
+  }
+  function examples(ctx) {
+    var ex = []; try { ex = A.examples(ctx.H, ctx.R, ctx.cat).slice(0, 4); } catch (e) {}
+    var c = ctx.cat, m = c.filter(function (x) { return x.measure; })[0], g = c.filter(function (x) { return x.cat && !x.numeric; })[0];
+    if (m && g) ex.push(g.name + ' ' + T('wise total ', 'के अनुसार कुल ') + m.name);
+    return ex.slice(0, 5);
+  }
+  function exChips(list) { return '<div class="ch-ex">' + list.map(function (e) { return '<button data-q="' + esc(e) + '">' + esc(e) + '</button>'; }).join('') + '</div>'; }
+  function wire(card) {
+    card.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { $('chatIn').value = b.dataset.q; send(); }; });
+  }
+  function welcome() {
+    context().then(function (ctx) {
+      var card = addCard(T('Hello!', 'नमस्ते!'), '<div>' + T('Ask me about <b>' + esc(($('documentName') || {}).textContent || 'your file') + '</b> — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' rows, ' + ctx.H.length + ' columns. Type in English, in हिंदी, or in Hinglish (<i>kul rashi kitni hai</i>). Use <b>अ Hindi</b> below to type Hindi by sound, or ⌨ for a Hindi keyboard.', '<b>' + esc(($('documentName') || {}).textContent || 'आपकी फ़ाइल') + '</b> के बारे में पूछें — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' पंक्तियाँ, ' + ctx.H.length + ' कॉलम। अंग्रेज़ी, हिंदी या हिंग्लिश (<i>kul rashi kitni hai</i>) में लिखें। नीचे <b>अ हिंदी</b> से आवाज़ के अनुसार हिंदी लिखें, या ⌨ से हिंदी कीबोर्ड।') + '</div><div class="ch-say" style="margin-top:6px">' + T('Every number is counted from your rows by the app — nothing is guessed, nothing leaves this computer.', 'हर संख्या ऐप आपकी पंक्तियों से गिनता है — कुछ भी अनुमान नहीं, कुछ भी इस कंप्यूटर से बाहर नहीं जाता।') + '</div>' + exChips(examples(ctx)));
+      wire(card);
+    }).catch(function (e) { addCard(T('Hello!', 'नमस्ते!'), '<div>' + esc(e.message) + '</div>'); });
+  }
+
+  // ------------------------------------------------------------ one question -> one answer card
+  function send() {
+    var inp = $('chatIn'), q = inp.value.trim(); if (!q) return; inp.value = ''; inp.style.height = 'auto'; addMe(q);
+    context().then(function (ctx) { return answer(q, ctx); }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
+  }
+  C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
+  function usedLine(ctx, n, conds, cols, extra) {
+    var bits = [];
+    if (n !== null && n !== undefined) bits.push(T(fmt(n) + ' rows', fmt(n) + ' पंक्तियाँ') + (ctx.big ? T(' (every row of the file)', ' (फ़ाइल की हर पंक्ति)') : ''));
+    if (conds && conds.length) bits.push(T('only where ', 'केवल जहाँ ') + condText(ctx, conds));
+    if (cols && cols.length) bits.push(T('columns: ', 'कॉलम: ') + cols.map(function (c) { return '“' + ctx.H[c] + '”'; }).join(', '));
+    if (extra) bits.push(extra);
+    return '<div class="ch-used">🧾 ' + T('What this used: ', 'इसमें क्या लिया: ') + esc(bits.join(' · ')) + '</div>';
+  }
+  function understoodLine(u) {
+    return '<div class="ch-say">' + T('I understood: ', 'मैं समझा: ') + esc(u.res.say || '') + (u.follow ? ' <i>(' + T('with your last question', 'आपके पिछले प्रश्न के साथ') + ')</i>' : '') +
+      (u.read && u.read.subs.length ? '<br>' + T('Words matched to the file: ', 'फ़ाइल से मिलाए शब्द: ') + esc(u.read.subs.map(function (s) { return s.from + ' → ' + s.to; }).join(', ')) : '') +
+      (u.ai ? '<br><span class="ch-ai">🤖 ' + T('Read by the local AI model (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' s). Please check this is what you meant — the numbers below are still counted by the app from your rows.', 'स्थानीय AI मॉडल ने पढ़ा (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' सेकंड)। जाँच लें कि आपका यही मतलब था — नीचे की संख्याएँ फिर भी ऐप ने आपकी पंक्तियों से गिनी हैं।') + '</span>' : '') + '</div>';
+  }
+  function answer(q, ctx, pre) {
+    var u = pre || C.understand(q, ctx), I = u.res, title = q.length > 60 ? q.slice(0, 57) + '…' : q;
+    // a follow-up that only changes the drawing
+    if (u.base && u.type) return drawGrouped(ctx, u.base.res, u, title, u.type);
+    if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
+    C.last = { q: q, nq: u.nq, res: I };
+    var vals = (I.vals || []).map(function (v) { return { col: v.col, value: v.value }; });
+    if (I.intent === 'agg' || I.intent === 'count' || I.intent === 'distinct') {
+      var card = addCard(title, understoodLine(u) + '<div class="ch-say">' + T('Counting…', 'गिनती हो रही है…') + '</div>');
+      return scalar(ctx, I).then(function (r) {
+        var head = I.intent === 'count' ? fmt(r.value) + T(' rows', ' पंक्तियाँ') + (r.total ? ' <small>(' + (Math.round(r.value / r.total * 1000) / 10) + '% ' + T('of ', '/ ') + fmt(r.total) + ')</small>' : '')
+          : I.intent === 'distinct' ? fmt(r.value) + T(' different values', ' अलग-अलग मान') : num2(r.value);
+        var lab = I.intent === 'count' ? T('Number of rows', 'पंक्तियों की संख्या') : I.intent === 'distinct' ? T('Different values of “' + ctx.H[I.y] + '”', '“' + ctx.H[I.y] + '” के अलग-अलग मान') : fnWord(I.fn) + ' — ' + ctx.H[I.y];
+        card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(lab) + '</div><div class="ch-big">' + head + '</div>' + usedLine(ctx, r.n, r.conds, I.intent === 'count' ? [] : [I.y]) +
+          '<div class="ch-acts">' + (I.intent === 'agg' ? chip(T('By group', 'समूह के अनुसार'), byGroupQ(ctx, I)) : '') + '</div>';
+        if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown();
+      });
+    }
+    if (['count_by', 'agg_by', 'top', 'trend', 'corr', 'dist'].indexOf(I.intent) >= 0) {
+      I.extraConds = vals.filter(function (v) { return v.col !== I.x && v.col !== I.y; });
+      return drawGrouped(ctx, I, u, title, u.type);
+    }
+    // the rest open a full tool: the answer is a short note and a button
+    var open = toolFor(I), card2 = addCard(title, understoodLine(u) + '<div class="ch-acts">' + (open ? '<button class="tb-btn primary" data-open="1">' + esc(open[0]) + '</button>' : '') + choicesHtml(I, q) + '</div>');
+    if (open) card2.querySelector('[data-open]').onclick = open[1];
+    wire(card2);
+    return Promise.resolve();
+  }
+  function chip(label, q) { return q ? '<button class="tb-btn" data-q="' + esc(q) + '">' + esc(label) + '</button>' : ''; }
+  function byGroupQ(ctx, I) { var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== I.y; })[0]; return g ? (I.fn === 'sum' ? 'total ' : I.fn === 'median' ? 'median ' : 'average ') + ctx.H[I.y] + ' by ' + ctx.H[g.i] : ''; }
+  function choicesHtml(I, q) {
+    if (I.intent === 'pick_value') return (I.choices || []).map(function (v) { return chip(v, q + ' ' + v); }).join('');
+    if (I.intent === 'ask_y' && I.choices) return I.choices.map(function (c) { return chip(c, q + ' ' + c); }).join('');
+    return '';
+  }
+  function toolFor(I) {
+    var show = T('Show me', 'दिखाएँ'), op = T('Open it', 'खोलें');
+    if (I.intent === 'why') return [show, function () { STL.openDrivers({ y: I.y, yCat: I.yCat || null }); }];
+    if (I.intent === 'fair') return [show, function () { STL.openFair({ y: I.y, f: I.f, yCat: I.yCat || undefined }); }];
+    if (I.intent === 'change' || I.intent === 'why_change') return [T('Add the change and explain it', 'बदलाव जोड़ें और समझाएँ'), function () { STL.addColumn({ a: I.pair.after, op: 'minus', b: I.pair.before, name: I.pair.name }, function (ni) { STL.openDrivers({ y: ni }); }); }];
+    if (I.intent === 'missing') return [T('Show the checks', 'जाँच दिखाएँ'), function () { STL.openDrivers({}); }];
+    if (I.intent === 'tool') { var f = { merge: STL.openMerge, dups: (big() && STL.openRepeats ? STL.openRepeats : STL.openDuplicates), clean: STL.openFixer, link: STL.openLink, summary: STL.openSummary, words: STL.openWords, outliers: STL.openOutliers, forecast: STL.openForecast, clusters: STL.openClusters, findings: STL.openFindings, tagging: STL.openTagging }[I.tool]; return f ? [op, function () { f(); }] : null; }
+    return null;
+  }
+  function headline(ctx, I, data) {
+    var cats = (data && data.cats || []).filter(function (c) { return !c.isOthers; }); if (!cats.length) return '';
+    var v = function (c) { return c.values ? c.values[0] : c.total; }, fn = I.intent === 'count_by' ? 'count' : (I.yCat ? 'pct' : I.fn), show = function (x) { return fn === 'pct' ? (Math.round(x * 10) / 10) + '%' : (fn === 'count' ? fmt(x) : num2(x)); };
+    if (I.intent === 'trend') { var a = cats[0], b = cats[cats.length - 1]; return T('From ' + a.label + ' (' + show(v(a)) + ') to ' + b.label + ' (' + show(v(b)) + ').', a.label + ' (' + show(v(a)) + ') से ' + b.label + ' (' + show(v(b)) + ') तक।'); }
+    var sorted = cats.slice().sort(function (x, y) { return v(y) - v(x); }), hi = sorted[0], lo = sorted[sorted.length - 1];
+    var what = I.intent === 'count_by' ? T('rows', 'पंक्तियाँ') : fnWord(fn).toLowerCase() + ' ' + ctx.H[I.y];
+    if (I.sort === 'asc') return T('Lowest: ', 'सबसे कम: ') + lo.label + ' (' + show(v(lo)) + ')' + (cats.length > 1 ? T('; highest: ', '; सबसे अधिक: ') + hi.label + ' (' + show(v(hi)) + ')' : '') + ' — ' + what;
+    return T('Highest: ', 'सबसे अधिक: ') + hi.label + ' (' + show(v(hi)) + ')' + (cats.length > 1 ? T('; lowest: ', '; सबसे कम: ') + lo.label + ' (' + show(v(lo)) + ')' : '') + ' — ' + what;
+  }
+  function tableHtml(ctx, I, data, all) {
+    var cats = data && data.cats || []; if (!cats.length) return '';
+    var fn = I.intent === 'count_by' ? 'count' : (I.yCat ? 'pct' : I.fn), lim = all ? cats.length : Math.min(10, cats.length);
+    var head = '<tr><th>' + esc(I.x >= 0 ? ctx.H[I.x] : '') + '</th><th class="num">' + esc(I.intent === 'count_by' ? T('Rows', 'पंक्तियाँ') : fnWord(fn) + ' ' + (ctx.H[I.y] || '')) + '</th></tr>';
+    return '<table class="ch-tbl">' + head + cats.slice(0, lim).map(function (c) { var x = c.values ? c.values[0] : c.total; return '<tr><td>' + esc(c.label) + '</td><td class="num">' + (fn === 'pct' ? (Math.round(x * 10) / 10) + '%' : (fn === 'count' ? fmt(x) : num2(x))) + '</td></tr>'; }).join('') + '</table>' +
+      (cats.length > lim ? '<div class="ch-say">' + T('and ' + (cats.length - lim) + ' more — ', 'और ' + (cats.length - lim) + ' — ') + '<a href="#" data-all="1">' + T('show all', 'सब दिखाएँ') + '</a></div>' : '');
+  }
+  function csvOf(ctx, I, data) {
+    var rows = [[I.x >= 0 ? ctx.H[I.x] : '', I.intent === 'count_by' ? 'Rows' : fnWord(I.yCat ? 'pct' : I.fn) + ' ' + (ctx.H[I.y] || '')]];
+    (data.cats || []).forEach(function (c) { rows.push([c.label, c.values ? c.values[0] : c.total]); });
+    return '﻿' + rows.map(function (r) { return r.map(function (x) { x = String(x == null ? '' : x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n');
+  }
+  function drawGrouped(ctx, I, u, title, type) {
+    var card = addCard(title, understoodLine(u) + '<div class="ch-say">' + T('Working it out…', 'हिसाब लगाया जा रहा है…') + '</div>');
+    return grouped(ctx, I, type).then(function (out) {
+      var asTable = type === 'table', id = 'chc' + Date.now() + Math.floor(Math.random() * 1000), cols = [I.x, I.y].filter(function (c) { return c !== undefined && c >= 0; });
+      card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(headline(ctx, I, out.data)) + '</div>' +
+        (asTable ? '' : '<div class="ch-chart" id="' + id + '"></div>') + '<div class="ch-tbl-wrap">' + tableHtml(ctx, I, out.data, asTable) + '</div>' +
+        (out.caption && out.caption.length ? '<div class="ch-say">' + esc(out.caption.join(' ')) + '</div>' : '') + usedLine(ctx, out.n, out.conds, cols) +
+        '<div class="ch-acts"><button class="tb-btn" data-studio="1">📊 ' + T('Open in Chart Studio', 'चार्ट स्टूडियो में खोलें') + '</button>' + (out.data && out.data.cats && out.data.cats.length ? '<button class="tb-btn" data-csv="1">⬇ CSV</button>' : '') +
+        (['count_by', 'agg_by', 'top'].indexOf(I.intent) >= 0 ? chip(T('As a pie', 'पाई चार्ट'), 'as a pie') + chip(T('As a table', 'तालिका'), 'as a table') : '') + '</div>';
+      if (STL.dl && STL.dl.attach) STL.dl.attach(card, title);
+      card.querySelector('[data-studio]').onclick = function () { STL.openChartStudio({ type: out.type, spec: out.spec }); };
+      var cv = card.querySelector('[data-csv]'); if (cv) cv.onclick = function () { var b = new Blob([csvOf(ctx, I, out.data)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (title.replace(/[\\/:*?"<>|]+/g, '_') || 'answer') + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+      var all = card.querySelector('[data-all]'); if (all) all.onclick = function (e) { e.preventDefault(); card.querySelector('.ch-tbl-wrap').innerHTML = tableHtml(ctx, I, out.data, true); };
+      wire(card); C.lastOut = out;
+      if (!asTable) STL.ensureECharts(function () { var el = $(id); if (!el) return; var inst = echarts.init(el, null, { renderer: 'canvas' }); var o = out.option; if (o.toolbox) o.toolbox = { show: false }; inst.setOption(o); C.charts.push(inst); scrollDown(); });
+      scrollDown();
+    }).catch(function (e) { card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="big-err">' + esc(e.message) + '</div>'; });
+  }
+  function notUnderstood(q, ctx, u, title, aiTried) {
+    var card = addCard(title, '<div>' + esc(u.res.say && u.res.intent === 'none' && u.res.say !== 'I could not match your words to this file.' ? u.res.say : T('I could not match your words to this file, so I did not calculate anything.', 'मैं आपके शब्द इस फ़ाइल से नहीं मिला सका, इसलिए कुछ नहीं गिना।')) + '</div>' +
+      (aiTried ? '<div class="ch-say" style="margin-top:6px">🤖 ' + esc(aiTried) + '</div>' : '') +
+      '<div class="ch-say" style="margin-top:6px">' + T('Use a column name from the file, for example one of these:', 'फ़ाइल के किसी कॉलम का नाम लिखें, जैसे इनमें से कोई:') + ' ' + esc(ctx.H.slice(0, 8).join(', ')) + '</div>' + choicesHtml(u.res, q) + exChips((u.res.examples && u.res.examples.length ? u.res.examples : examples(ctx))));
+    wire(card);
+    return Promise.resolve();
+  }
+
+  // ------------------------------------------------------------ the optional local AI model (quantized, runs on this computer)
+  // It is asked only when the rules above could not read the question. It sees the column names and the
+  // listed values of the file (never the rows) and returns a plan: what to count, by which column, for which
+  // values. The server keeps the plan to real columns and values; the app then counts the answer itself.
+  C.ai = { available: false, model: null, checked: null };
+  C.ai.check = function () {
+    if (!C.ai.checked) C.ai.checked = fetch('/api/ai/status').then(function (r) { return r.json(); }).then(function (st) { C.ai.available = !!st.available; C.ai.model = st.model; return C.ai; }).catch(function () { return C.ai; });
+    return C.ai.checked;
+  };
+  function aiCols(ctx) {
+    return ctx.cat.map(function (c) {
+      var num = c.p.numeric && (c.measure || !c.vals);
+      return { name: c.name, kind: c.p.date ? 'date' : num ? 'number' : 'category', values: (c.vals || []).slice(0, 40) };
+    });
+  }
+  C.ai.read = function (q, ctx) {
+    var hints = [];
+    if (/[a-z]/i.test(q)) try { (HI.hinglish(q, ctx.H, ctx.cat).subs || []).forEach(function (x) { hints.push(x.from + ' = ' + x.to); }); } catch (e) { /* hints only help */ }
+    return fetch('/api/ai/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, columns: aiCols(ctx), hints: hints.join(', ') }) })
+      .then(function (r) { return r.json(); }).then(function (r) { if (r.error) throw new Error(r.error); return r; });
+  };
+  C.ai.toIntent = function (ctx, p) {
+    var ix = function (n) { return n == null ? -1 : ctx.H.indexOf(n); }, m = ix(p.measure), b = ix(p.by);
+    var conds = (p.filters || []).map(function (f) { return { col: ix(f.column), value: f.value }; }).filter(function (c) { return c.col >= 0; });
+    var I = { intent: p.intent, fn: p.fn || 'avg', sort: p.sort === 'asc' ? 'asc' : 'desc', conds: conds, vals: conds.slice(), conf: 1, ai: true };
+    if (p.intent === 'agg') I.y = m; else if (p.intent === 'distinct') I.y = b; else if (p.intent === 'count_by') I.x = b;
+    else if (p.intent === 'agg_by' || p.intent === 'top' || p.intent === 'trend') { I.y = m; I.x = b; }
+    else if (p.intent === 'corr') { I.y = m; I.x = b; } else if (p.intent === 'dist') I.x = m;
+    var q = function (i) { return '“' + ctx.H[i] + '”'; }, fe = { sum: 'total', avg: 'average', median: 'median' }[I.fn], fh = { sum: 'कुल', avg: 'औसत', median: 'माध्यिका' }[I.fn];
+    var say = {
+      agg: [fe ? 'the ' + fe + ' of ' + q(I.y) : '', fh + ' ' + q(I.y)], count: ['the number of rows', 'पंक्तियों की संख्या'],
+      distinct: ['how many different values ' + q(I.y) + ' has', q(I.y) + ' के अलग-अलग मान कितने हैं'],
+      count_by: ['the number of rows for each ' + q(I.x), 'हर ' + q(I.x) + ' की पंक्तियाँ'],
+      agg_by: ['the ' + fe + ' of ' + q(I.y) + ' for each ' + q(I.x), 'हर ' + q(I.x) + ' का ' + fh + ' ' + q(I.y)],
+      top: ['which ' + q(I.x) + ' has the ' + (I.sort === 'asc' ? 'lowest ' : 'highest ') + fe + ' ' + q(I.y), 'किस ' + q(I.x) + ' का ' + fh + ' ' + q(I.y) + (I.sort === 'asc' ? ' सबसे कम' : ' सबसे अधिक') + ' है'],
+      trend: ['the ' + fe + ' of ' + q(I.y) + ' over ' + q(I.x), q(I.x) + ' के साथ ' + fh + ' ' + q(I.y)],
+      corr: ['whether ' + q(I.y) + ' and ' + q(I.x) + ' move together', 'क्या ' + q(I.y) + ' और ' + q(I.x) + ' साथ बदलते हैं'],
+      dist: ['how ' + q(I.x) + ' is spread', q(I.x) + ' का फैलाव']
+    }[I.intent] || ['', ''];
+    I.say = T('You want ' + say[0], 'आप ' + say[1] + ' जानना चाहते हैं') + (conds.length ? T(', only where ', ', केवल जहाँ ') + condText(ctx, conds) : '') + '.';
+    return I;
+  };
+  function askModel(q, ctx, u, title) {
+    var card = addCard(title, '<div class="ch-say">🤖 ' + T('The built-in rules could not read this, so the local AI model is reading it (a few seconds)…', 'नियम इसे नहीं पढ़ सके, इसलिए स्थानीय AI मॉडल पढ़ रहा है (कुछ सेकंड)…') + '</div>');
+    return C.ai.read(q, ctx).then(function (r) {
+      card.remove();
+      if (!r.plan || r.plan.intent === 'none') return notUnderstood(q, ctx, u, title, T('The local AI model could not read it either' + (r.problems && r.problems.length ? ' (' + r.problems.join('; ') + ')' : '') + '.', 'स्थानीय AI मॉडल भी इसे नहीं पढ़ सका।'));
+      var I = C.ai.toIntent(ctx, r.plan);
+      return answer(q, ctx, { res: I, nq: q, read: null, follow: false, type: wantType(q), ai: r });
+    }).catch(function (e) { card.remove(); return notUnderstood(q, ctx, u, title, T('The local AI model is not working: ', 'स्थानीय AI मॉडल नहीं चल रहा: ') + e.message); });
+  }
+
+  // ------------------------------------------------------------ entry points
+  if (STL.actions) STL.actions.push({ en: 'Chat with your data (English, हिंदी, Hinglish)', hi: 'डेटा से बातचीत (अंग्रेज़ी, हिंदी, हिंग्लिश)', kw: 'chat ask question talk baat cheet poochho sawal hinglish hindi bot assistant', run: function () { STL.openChat(); }, group: 'Analyse' });
+  function fab() {
+    if ($('chatFab')) return; ensureCss(); var b = document.createElement('button'); b.id = 'chatFab'; b.type = 'button'; b.innerHTML = '💬 ' + T('Chat', 'बातचीत'); b.title = T('Chat with your data', 'डेटा से बातचीत');
+    b.onclick = function () { STL.openChat(); }; document.body.appendChild(b);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fab); else fab();
+})(typeof window !== 'undefined' ? window : globalThis);
