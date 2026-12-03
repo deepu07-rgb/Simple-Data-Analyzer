@@ -28,3 +28,18 @@ test('“total fare by payment type”: total is the sum, the number is fare_amo
   const r = ask('total fare by payment type'); assert.equal(HD[r.y], 'fare_amount'); assert.equal(HD[r.x], 'payment_type');
   const r2 = ask('total amount by payment type'); assert.equal(HD[r2.y], 'total_amount');
 });
+
+// Location IDs are places, not amounts; “pickup location” is PULocationID and “dropoff location” is DOLocationID.
+const HD2 = ['PULocationID', 'DOLocationID', 'trip_distance', 'fare_amount'];
+const rows2 = Array.from({ length: 1500 }, (_, i) => [String(1 + ((i * 7) % 90)), String(1 + ((i * 11) % 120)), (1 + (i % 9) * 0.7).toFixed(2), (5 + (i % 40)).toFixed(2)]);
+const cat2 = A.catalog(HD2, rows2), ask2 = q => A.parse(q, HD2, rows2, cat2);
+test('a numeric column called …ID with repeating values is a group, not an amount', () => {
+  const c = cat2.find(x => x.name === 'PULocationID'); assert.equal(c.measure, false); assert.equal(c.cat, true);
+});
+test('“top 10 pickup locations by number of trips” groups by PULocationID; “dropoff location” by DOLocationID', () => {
+  assert.equal(HD2[ask2('top 10 pickup locations by number of trips').x], 'PULocationID');
+  const r = ask2('average fare by dropoff location'); assert.equal(HD2[r.x], 'DOLocationID'); assert.equal(HD2[r.y], 'fare_amount');
+});
+test('“scatter plot of trip distance and fare amount” is a relationship chart', () => {
+  const r = ask2('scatter plot of trip distance and fare amount'); assert.equal(r.intent, 'corr');
+});

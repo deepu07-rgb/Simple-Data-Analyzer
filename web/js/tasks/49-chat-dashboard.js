@@ -211,6 +211,9 @@
       var listy = tail && chartish.test(tail);
       var focus = (listy ? '' : tail) || pre; focus = focus.replace(/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now|new|full|complete|whole)\b[\s,]*/i, '').trim();
       var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
+      // “… by payment type and weekday, average fare by rate code”: a piece that is not a chart of its own (no “by / per / total / trips…”) belongs to the one before it
+      var own = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b/i;
+      qs = qs.reduce(function (acc, x) { if (acc.length && !own.test(x)) acc[acc.length - 1] += ' and ' + x; else acc.push(x); return acc; }, []);
       if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');
       return runList(ctx, qs).then(function (r) { report(r, true); });
