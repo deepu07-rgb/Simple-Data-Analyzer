@@ -274,7 +274,10 @@ class Engine:
             elif op == "bucket":              # a day / month / quarter / financial year / year / weekday of a date column (one or several)
                 mode, keys = str(v), (v2 if isinstance(v2, list) else [v2])
                 dd = self._date_dim(d, i)
-                if mode == "weekday":
+                if mode == "hour":
+                    keys = [str(k) for k in keys][:24]
+                    parts.append(f"{c} IN (SELECT v FROM {dd} WHERE (lpad(CAST(xh AS VARCHAR), 2, '0') || ':00') IN ({','.join('?' * len(keys))}))"); params += keys
+                elif mode == "weekday":
                     keys = [str(k) for k in keys][:7]
                     parts.append(f"{c} IN (SELECT v FROM {dd} WHERE strftime(xd, '%a') IN ({','.join('?' * len(keys))}))"); params += keys
                 else:
@@ -423,7 +426,7 @@ class Engine:
     # Everything below answers a chart from the whole table inside DuckDB and returns only a small result
     # (a few hundred groups, bins, quartiles or a sample of points), so a chart of 5 million rows is as light as one of 500.
     DATE_FORMATS = ["%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%m-%d-%Y", "%m/%d/%Y", "%m.%d.%Y"]
-    TIME_MODES = ("day", "month", "quarter", "fy", "year", "weekday")
+    TIME_MODES = ("day", "month", "quarter", "fy", "year", "weekday", "hour")
     OTHERS = "(others)"
 
     @classmethod
@@ -440,7 +443,8 @@ class Engine:
             if i not in dims:
                 name = f"{d['table']}_dd{i}"
                 self.db.cursor().execute(
-                    f"CREATE TABLE {name} AS SELECT v, {self._date_expr('v')} AS xd "
+                    f"CREATE TABLE {name} AS SELECT v, {self._date_expr('v')} AS xd, "
+                    f"try_cast(regexp_extract(v, '[ T]([0-9]{{1,2}}):[0-9]{{2}}', 1) AS INTEGER) AS xh "
                     f"FROM (SELECT DISTINCT {_col(i)} AS v FROM {d['table']} WHERE {_col(i)} IS NOT NULL)")
                 dims[i] = name
             return dims[i]
@@ -454,6 +458,7 @@ class Engine:
             "quarter": f"(strftime({xd}, '%Y') || '-Q' || CAST(quarter({xd}) AS VARCHAR))",
             "fy": f"(CAST({fy} AS VARCHAR) || '-' || lpad(CAST(({fy} + 1) % 100 AS VARCHAR), 2, '0'))",
             "weekday": f"strftime({xd}, '%a')",
+            "hour": "(lpad(CAST(xh AS VARCHAR), 2, '0') || ':00')",          # the hour of the day, from the time part of the text
             "day": f"strftime({xd}, '%Y-%m-%d')",
         }[mode]
 
@@ -543,7 +548,7 @@ class Engine:
                   max_cats=300, max_groups=9, search=None, filters=None, multi=False, nozero=False, min_rows=0, xbands=None):
         """Group by up to three columns (x, g, g2) with up to six measures. Groups beyond the biggest `max_cats`
         (x) or `max_groups - 1` (g, g2) are folded into '(Others)' and calculated from the real rows, so even an
-        average of the leftovers is exact. A date column is cut into day / month / quarter / fy / year / weekday."""
+        average of the leftovers is exact. A date column is cut into day / month / quarter / fy / year / weekday / hour."""
         d = self._ds(ds_id)
         where, params = self._where(d, search, filters)
         xi, gi, g2i = self._opt_col(d, x), self._opt_col(d, g), self._opt_col(d, g2)

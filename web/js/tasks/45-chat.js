@@ -145,7 +145,7 @@
   function chartSpec(I) {
     var yc = I.y >= 0 && I.fn !== 'count' ? { col: I.y, fn: I.fn } : { col: -1, fn: 'count' };
     if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || 0 } };
-    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label' } };
+    if (I.intent === 'trend') return { type: I.grain === 'hour' || I.grain === 'weekday' ? 'column' : 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label', labelOrder: I.grain === 'weekday' ? 'weekday' : undefined } };
     if (I.intent === 'cross') return { type: 'stackedColumn', spec: { x: I.x, g: I.g, ys: [yc], sort: 'desc', maxGroups: 10, topN: I.topN || 0 } };
     if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
     if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };

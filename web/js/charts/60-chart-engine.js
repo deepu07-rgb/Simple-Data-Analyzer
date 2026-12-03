@@ -202,6 +202,7 @@
       case 'quarter': return y + '-Q' + Math.ceil(m / 3);
       case 'month': return y + '-' + p2(m);
       case 'weekday': return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()];
+      case 'hour': return p2(d.getUTCHours()) + ':00';
       default: return y + '-' + p2(m) + '-' + p2(dd);
     }
   }

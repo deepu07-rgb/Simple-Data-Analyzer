@@ -47,9 +47,10 @@
   function prefix(a, b) { var i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; }
   function nameScore(col, qw, df, rareMax) {
     if (!col.words.length) return { sc: 0, pos: 99 }; var hit = 0, pos = 99, rare = 0, toks = [];
-    col.words.forEach(function (w) { var best = 0, at = 99; if (/^\d+$/.test(w) && col.words.length > 1) return; qw.forEach(function (q, k) { var sc = q === w ? 1 : (syn(q, w) ? 0.85 : ((q.length >= 4 && w.length >= 4 && (q.indexOf(w) === 0 || w.indexOf(q) === 0)) ? 0.7 : (prefix(q, w) >= 4 && prefix(q, w) >= 0.6 * Math.min(q.length, w.length) ? 0.65 : 0))); if (sc > best) { best = sc; at = k; } }); if (best) { hit += best; toks.push(at); if (at < pos) pos = at; if ((df[w] || 1) <= (rareMax || 2) && (w.length >= 3 || (w.length >= 2 && /[ऀ-ॿ]/.test(w))) && best >= 0.85) rare = Math.max(rare, best); } });
-    var cover = hit / col.words.length;
-    return { sc: rare ? Math.max(cover, 0.6 + 0.4 * cover) : cover, pos: pos, cover: cover, toks: toks };                  // one distinctive word of the name (burnout, gpa) is enough; common words (level, score) need most of the name
+    var cw = col.words.length > 1 && col.words[col.words.length - 1] === 'id' && qw.indexOf('id') < 0 ? col.words.slice(0, -1) : col.words;   // “vendor” is the column VendorID
+    cw.forEach(function (w) { var best = 0, at = 99; if (/^\d+$/.test(w) && cw.length > 1) return; qw.forEach(function (q, k) { var sc = q === w ? 1 : (syn(q, w) ? 0.85 : ((q.length >= 4 && w.length >= 4 && (q.indexOf(w) === 0 || w.indexOf(q) === 0)) ? 0.7 : (prefix(q, w) >= 4 && prefix(q, w) >= 0.6 * Math.min(q.length, w.length) ? 0.65 : 0))); if (sc > best) { best = sc; at = k; } }); if (best) { hit += best; toks.push(at); if (at < pos) pos = at; if ((df[w] || 1) <= (rareMax || 2) && (w.length >= 3 || (w.length >= 2 && /[ऀ-ॿ]/.test(w))) && best >= 0.85) rare = Math.max(rare, best); } });
+    var cover = hit / cw.length, phrase = cw.length >= 2 && (' ' + qw.join(' ') + ' ').indexOf(' ' + cw.join(' ') + ' ') >= 0 ? 0.05 : 0;   // “fare amount” is fare_amount, not total_amount, in “total fare amount”
+    return { sc: (rare ? Math.max(cover, 0.6 + 0.4 * cover) : cover) + phrase, pos: pos, cover: cover, toks: toks, phrase: phrase > 0 };                  // one distinctive word of the name (burnout, gpa) is enough; common words (level, score) need most of the name
   }
   function valueHits(cols, qtext, qw) {                                                                // "strict ban", "High", "STEM": a value of a column named in the question
     var out = []; var t = ' ' + qtext.toLowerCase().replace(/[_\-\/]+/g, ' ').replace(/[^a-z0-9ऀ-ॿ ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
@@ -126,7 +127,7 @@
     agg: /\b(average|mean|typical|total|sum|median|avg)\b|औसत|कुल|योग|माध्यिका/i,
     distinct: /\b(different|distinct|unique|separate)\b|अलग/i,
     count: /\bhow many\b|\bnumber of\b|\bcount\b|\b(share|percentage|percent|proportion|fraction|%)\s+of\s+(the\s+)?(rows|records|entries|people|persons|cases|applicants|customers|students|employees|accounts|months)\b|कितने|कितनी|गिनती/i,
-    trend: /\btrend|over time|monthly|per month|by month|\bmonth by\b|each month|every month|month\s*-?\s*wise|over the years|timeline|रुझान|समय के साथ|ट्रेंड|महीने के अनुसार|महीनेवार|महीने वार|माहवार|माह वार|मासिक|हर महीने|हर माह|प्रति माह/i,
+    trend: /\btrend|over time|monthly|per month|by month|\bdaily\b|per day|by day|each day|every day|day\s*-?\s*wise|\bhourly\b|per hour|by hour|each hour|hour of (the )?day|by weekday|per weekday|each weekday|day of (the )?week|by date\b|per date\b|दैनिक|प्रतिदिन|दिनवार|हर दिन|\bmonth by\b|each month|every month|month\s*-?\s*wise|over the years|timeline|रुझान|समय के साथ|ट्रेंड|महीने के अनुसार|महीनेवार|महीने वार|माहवार|माह वार|मासिक|हर महीने|हर माह|प्रति माह/i,
     // year / quarter steps: a trend only when the file has real dates and no column called "Year of study"
     years: /\byearly\b|\bannual(ly)?\b|per year|by year|each year|every year|year\s*-?\s*wise|quarterly|by quarter|quarter\s*-?\s*wise|financial year wise|\bfy\s*-?\s*wise|वर्षवार|वर्ष वार|सालवार|साल वार|वार्षिक|हर साल|हर वर्ष|प्रति वर्ष|वर्ष के अनुसार|साल के अनुसार|तिमाही/i,
     dist: /\bspread\b|\bdistribution\b|\bhistogram\b|how are .* distributed|वितरण|फैलाव/i,
@@ -135,7 +136,7 @@
     by: /\b(by|per|for each|in each|across|wise)\b|-wise|(?<!परि)वार(?=\s|$|[?।])|के अनुसार|अनुसार|के हिसाब से|हर|प्रत्येक/i
   };
   // words that name the rows themselves: “how many patients” counts rows even when a column is called Patient_Type
-  var ROWNOUN = /^(row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case)\w*$/;
+  var ROWNOUN = /^(row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case|trip|ride|order|transaction|visit|ticket|booking|complaint|claim|incident)\w*$/;
   var BAD = /^(high|yes|true|1|severe|bad|fail|failed|churn|churned|default|defaulted|positive|critical|poor|late|dropout|risk|y)$/i;
   function pickValue(col, hint) { if (hint) return hint; var v = (col.vals || []).filter(function (x) { return BAD.test(x); })[0]; return v || null; }
   function sayList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
@@ -147,13 +148,18 @@
     var res = { q: q, intent: null, conf: 0, cols: [], alt: [], hi: hi };
     if (!q) return res;
     // columns named in the question, best first, in the order they were mentioned
-    var named = cat.map(function (c) { var n = nameScore(c, qw, cat.df || {}, Math.max(2, Math.round(cat.length * 0.2))); return { c: c, sc: n.sc, pos: n.pos, cover: n.cover, toks: n.toks }; }).filter(function (x) { return x.sc >= 0.5; });
+    var named = cat.map(function (c) { var n = nameScore(c, qw, cat.df || {}, Math.max(2, Math.round(cat.length * 0.2))); return { c: c, sc: n.sc, pos: n.pos, cover: n.cover, toks: n.toks, phrase: n.phrase }; }).filter(function (x) { return x.sc >= 0.5; });
     // when one matched column's words contain another's ("Study Hours" / "Hours"), the longer, fuller match wins
     named = named.filter(function (x) { return !named.some(function (y) { return y !== x && y.sc >= x.sc && y.c.words.length > x.c.words.length && x.c.words.every(function (w) { return y.c.words.indexOf(w) >= 0; }) && y.pos <= x.pos + 3; }); });
     // "number of employees by district": "employees" means the rows, not the column “कर्मचारी_का_नाम” / “Employee_ID”
     var isRowNoun = function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); };
     named = named.filter(function (x) { return !(x.toks && x.toks.length && x.toks.every(function (k) { return isRowNoun(qw[k] || ''); }) && /(^|[_\s])(नाम|name|कोड|code|id|संख्या|number|no|क्रमांक)($|[_\s])/i.test(x.c.name)); });
+    // “how many trips per day”, “trips by weekday”: “trips” counts the rows, it is not the column trip_distance
+    var countW = /\b(how many|number of|count|no\.? of)\b|कितने|संख्या/i.test(q), aggW = /\b(total|sum|average|avg|mean|median|max|maximum|min|minimum|highest|lowest|largest|smallest)\b|कुल|औसत/i.test(q);
+    named = named.filter(function (x) { return !(x.toks && x.toks.length && x.cover < 0.99 && x.toks.every(function (k) { return isRowNoun(qw[k] || ''); }) && (countW || !aggW)); });
     named.sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; });
+    // two numbers share a word (“total fare amount”: total_amount, fare_amount): the one the question names better wins
+    named = named.filter(function (y, yi) { return !named.some(function (x, xi) { return xi < yi && x.phrase && !y.phrase && x.sc >= y.sc && x.c.measure && y.c.measure && (x.toks || []).some(function (k) { return (y.toks || []).indexOf(k) >= 0; }); }); });
     var hasPair = STL.derive ? STL.derive.pairs(headers, STL.charts.profile(headers, rows, rows.slice(0, 3000).map(function (_, i) { return i; }))) : [], alts = [];
     // "GPA" matches both Pre_ and Post_: unless the question says pre / before, the end of the pair is meant
     hasPair.forEach(function (pr) { var a = named.filter(function (x) { return x.c.i === pr.after; })[0], b = named.filter(function (x) { return x.c.i === pr.before; })[0]; if (a && b && a.sc >= b.sc) { named = named.filter(function (x) { return x !== b; }); alts.push({ col: b.c, word: qw[b.pos] }); } });
@@ -282,9 +288,9 @@
       if (tg && (valOf(tg) || timeOnly.indexOf(tg) >= 0)) tg = null;
       var tfn = ym ? (fn0 || STL.charts.fnFor(ym.p)) : 'count';
       // "year wise", "वर्ष वार", "वित्तीय वर्ष वार", "quarterly": the step of time
-      var grain = /financial year|वित्तीय वर्ष|\bfy\b/i.test(q) ? 'fy' : /quarter|तिमाही/i.test(q) ? 'quarter' : /\byear|annual|वर्ष|साल|वार्षिक/i.test(q) && !/month|महीन|माह|मासिक/i.test(q) ? 'year' : undefined;
+      var grain = /\bhour(ly)?\b|hour of (the )?day|घंटे/i.test(q) ? 'hour' : /weekday|day of (the )?week/i.test(q) ? 'weekday' : /\bdaily\b|per day|by day|each day|every day|day\s*-?\s*wise|by date\b|per date\b|दैनिक|प्रतिदिन|दिनवार|हर दिन/i.test(q) ? 'day' : /financial year|वित्तीय वर्ष|\bfy\b/i.test(q) ? 'fy' : /quarter|तिमाही/i.test(q) ? 'quarter' : /\byear|annual|वर्ष|साल|वार्षिक/i.test(q) && !/month|महीन|माह|मासिक/i.test(q) ? 'year' : undefined;
       if (dc) return done({ intent: 'trend', grain: grain, x: dc.i, y: ym ? ym.i : -1, fn: tfn, g: tg ? tg.i : undefined, conds: vcols.filter(function (v) { return !tg || v.col !== tg.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8,
-        say: 'You want to see how ' + (ym ? 'the ' + ({ sum: 'total', avg: 'average', median: 'median' }[tfn] || '') + ' “' + ym.name + '”' : 'the number of rows') + ' moves over “' + dc.name + '”' + (grain ? ' (' + { year: 'year by year', fy: 'financial year by financial year', quarter: 'quarter by quarter' }[grain] + ')' : '') + (tg ? ', one line for each “' + tg.name + '”' : '') + (vcols.length ? ', only where ' + condSay(vcols) : '') + '.' });
+        say: 'You want to see how ' + (ym ? 'the ' + ({ sum: 'total', avg: 'average', median: 'median' }[tfn] || '') + ' “' + ym.name + '”' : 'the number of rows') + ' moves over “' + dc.name + '”' + (grain ? ' (' + { year: 'year by year', fy: 'financial year by financial year', quarter: 'quarter by quarter', day: 'day by day', hour: 'by hour of the day', weekday: 'by day of the week' }[grain] + ')' : '') + (tg ? ', one line for each “' + tg.name + '”' : '') + (vcols.length ? ', only where ' + condSay(vcols) : '') + '.' });
     }
     // ---- relationship between two numbers
     if (RX.corr.test(q) && nums.length >= 2) return done({ intent: 'corr', x: nums[0].i, y: nums[1].i, conf: 0.8, say: 'You want to see whether “' + nums[0].name + '” and “' + nums[1].name + '” go together.' });

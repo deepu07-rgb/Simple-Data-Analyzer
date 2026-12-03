@@ -69,6 +69,81 @@
     var seen = {}; return hits.filter(function (h) { if (seen[h.col]) return false; seen[h.col] = 1; return true; }).filter(function (h) { return mentioned.length ? true : true; });
   }
 
+  function docName() { var e = document.getElementById('documentName'); return e ? e.textContent.trim() : ''; }
+  // the analyst plans and builds the whole dashboard
+  function planDashboard(ctx, focus) {
+    var had = D().count();
+    say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Reading the file to decide what matters' + (focus ? ' for “' + focus + '”' : '') + '… every number is calculated from your rows.', 'यह तय करने के लिए फ़ाइल पढ़ी जा रही है कि क्या ज़रूरी है' + (focus ? ' (“' + focus + '”)' : '') + '… हर संख्या आपकी पंक्तियों से गिनी जाती है।')) + '</div>');
+    return STL.dashPlan.build(ctx, focus).then(function (r) {
+      if (!r.pins.length) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('This file does not have enough variety (a number and a grouping, or a date) to plan a dashboard automatically. Tell me the charts you want: “make a dashboard with total … by …, …”.', 'इस फ़ाइल में डैशबोर्ड अपने-आप बनाने जितनी विविधता नहीं है। बताएँ कौन-से चार्ट चाहिए: “make a dashboard with total … by …, …”।')) + '</div>'); return; }
+      D().clear(); r.pins.forEach(function (p) { D().add(p); });
+      D().setTiles(r.tiles); D().setFindings(r.findings);
+      var ttl = (docName() || T('Dashboard', 'डैशबोर्ड')).replace(/\.(csv|xlsx?|tsv|parquet)$/i, '') + (focus ? ' — ' + focus : ''); D().set({ title: ttl, cols: r.pins.length >= 5 ? 3 : 2, kpi: true });
+      var f = r.plan.focusUsed, used = [];
+      if (f.measure) used.push(T('main number: ', 'मुख्य संख्या: ') + f.measure); if (f.dim) used.push(T('main grouping: ', 'मुख्य समूह: ') + f.dim); if (f.values.length) used.push(T('filtered to ', 'सीमित: ') + f.values.map(function (v) { return v.name + ' = ' + v.value; }).join(', '));
+      say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Built a dashboard with ' + r.tiles.length + ' headline numbers and ' + r.pins.length + ' charts' + (had ? ' (replacing the earlier one)' : '') + '.', r.tiles.length + ' मुख्य संख्याओं और ' + r.pins.length + ' चार्ट वाला डैशबोर्ड बना' + (had ? ' (पुराने की जगह)' : '') + '।')) + '</div>' +
+        (used.length ? '<div class="ch-say">' + esc(used.join(' · ')) + '</div>' : '') +
+        '<ol class="ch-steps">' + r.pins.map(function (p) { return '<li><b>' + esc(p.title) + '</b>' + (p.note ? '<br><span class="ch-say">' + esc(p.note) + '</span>' : '') + '</li>'; }).join('') + '</ol>' +
+        (r.findings.length ? '<div class="ch-head-line">' + esc(T('What the data says', 'डेटा क्या बताता है')) + '</div><ul class="ch-steps">' + r.findings.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+        '<div class="ch-say">' + esc(T('Click a bar or slice on the dashboard to filter everything to it. You can keep talking: “filter the dashboard to Cash”, “make chart 2 a pie”, “add average fare as a headline number”, “remove the last chart”, “explain the dashboard”, “download the dashboard as PDF”.', 'डैशबोर्ड पर किसी पट्टी/हिस्से पर क्लिक करें, सब कुछ उसी पर सीमित हो जाएगा। बातचीत जारी रखें: “filter the dashboard to …”, “make chart 2 a pie”, “remove the last chart”, “explain the dashboard”, “download the dashboard as PDF”।')) + '</div>', openBtn());
+      D().open();
+    });
+  }
+  function explainCard(r) {
+    if (!r || !r.pins.length) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('The dashboard is empty, so there is nothing to explain yet.', 'डैशबोर्ड खाली है, समझाने को कुछ नहीं।')) + '</div>'); return; }
+    say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-head-line">' + esc(T('What the dashboard says', 'डैशबोर्ड क्या कहता है')) + '</div>' +
+      (r.tiles.length ? '<div class="ch-say">' + esc(r.tiles.map(function (t) { return t.label + ': ' + t.value; }).join(' · ')) + '</div>' : '') +
+      '<ol class="ch-steps">' + r.pins.map(function (p) { return '<li><b>' + esc(p.title) + '</b>' + (p.note ? ' — ' + esc(p.note) : '') + '</li>'; }).join('') + '</ol>' +
+      (r.findings.length ? '<ul class="ch-steps">' + r.findings.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''), openBtn());
+  }
+  // ---- headline tiles by sentence
+  function addTile(ctx, s) {
+    var P = STL.dashPlan, fn = /\b(distinct|unique|different)\b/i.test(s) ? 'distinct' : /\b(share|percent|percentage|proportion|%)\b/i.test(s) ? 'pct' : /\bmedian\b/i.test(s) ? 'median' : /\b(average|avg|mean)\b/i.test(s) ? 'avg' : /\b(total|sum)\b/i.test(s) ? 'sum' : /\b(how many|number of|count|rows)\b/i.test(s) ? 'count' : null;
+    var vals = P.findValues(ctx, s), meas = P.findCols(ctx, s, function (c) { return c.measure; })[0], any = P.findCols(ctx, s, function (c) { return !c.measure && c.p && !c.p.date; })[0];
+    var t = null, tx = T;
+    if (fn === 'pct' && vals[0]) t = { fn: 'pct', cond: { col: vals[0].col, value: vals[0].value }, label: vals[0].value + T(' — share of rows', ' — पंक्तियों का हिस्सा') };
+    else if (fn === 'count' || (!fn && !meas && vals[0])) t = vals[0] ? { fn: 'count', cond: { col: vals[0].col, value: vals[0].value }, label: T('Rows: ', 'पंक्तियाँ: ') + vals[0].value } : { fn: 'count', label: T('Rows', 'पंक्तियाँ') };
+    else if (fn === 'distinct' && (any || meas)) { var dc = (any || meas); t = { fn: 'distinct', col: dc.i, label: T('Different ', 'अलग ') + dc.name }; }
+    else if (meas) { var f2 = fn || (meas.p && STL.charts.fnFor(meas.p) === 'avg' ? 'avg' : 'sum'); t = { fn: f2, col: meas.i, label: (f2 === 'avg' ? T('Average ', 'औसत ') : f2 === 'median' ? T('Median ', 'माध्यिका ') : T('Total ', 'कुल ')) + meas.name }; if (vals[0]) { t.cond = { col: vals[0].col, value: vals[0].value }; t.label += ' (' + vals[0].value + ')'; } }
+    if (!t) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('I could not tell which number you want as a headline. Try: “add average tip amount as a headline number”, “add the share of Cash as a headline number”, “add the number of rows as a headline”.', 'मैं समझ नहीं पाया कौन-सी संख्या चाहिए। जैसे: “add average tip amount as a headline number”, “add the share of Cash as a headline number”।')) + '</div>'); return Promise.resolve(); }
+    var cur = D().tiles(); if (!cur.length) { cur = [{ fn: 'count', label: T('Rows', 'पंक्तियाँ') }]; D().setTiles(cur); }
+    D().addTile(t); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Added the headline number “' + t.label + '”.', 'मुख्य संख्या “' + t.label + '” जुड़ी।')) + '</div>', openBtn()); return Promise.resolve();
+  }
+  function dropTile(s) {
+    var ts = D().tiles(), words = norm(s.replace(/\b(remove|delete|drop|take|off|get|rid|of|the|headline|kpi|tile|big|number|from|dashboard|board|my)\b/gi, ' ')).split(' ').filter(function (w) { return w.length >= 3; });
+    var at = /\blast\b/i.test(s) ? ts.length - 1 : /\bfirst\b/i.test(s) ? 0 : ts.findIndex(function (t) { var n2 = norm(t.label); return words.length && words.every(function (w) { return n2.indexOf(w) >= 0; }); });
+    if (at < 0 || at >= ts.length) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('Which headline number? The dashboard shows: ', 'कौन-सी संख्या? डैशबोर्ड में हैं: ') + (ts.map(function (t) { return t.label; }).join(' · ') || T('the automatic ones', 'अपने-आप चुनी गई'))) + '</div>'); return Promise.resolve(); }
+    var g = D().removeTile(at); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Removed the headline number “' + g + '”.', 'मुख्य संख्या “' + g + '” हटाई।')) + '</div>', openBtn()); return Promise.resolve();
+  }
+  // ---- one chart: which, and what to change
+  var ORD = { first: 0, second: 1, third: 2, fourth: 3, fifth: 4, sixth: 5, seventh: 6, eighth: 7 };
+  function chartAt(s) {
+    var P = D().titles(), mm;
+    if (/\b(last|latest|newest|recent)\b/i.test(s)) return P.length - 1;
+    if ((mm = /\b(first|second|third|fourth|fifth|sixth|seventh|eighth)\b/i.exec(s))) return ORD[mm[1].toLowerCase()];
+    if ((mm = /(?:chart|graph|no\.?|#)\s*(\d+)|\b(\d+)(?:st|nd|rd|th)?\s+(?:chart|graph)/i.exec(s))) return +(mm[1] || mm[2]) - 1;
+    var words = norm(s.replace(/\b(make|change|turn|set|convert|show|display|rename|retitle|call|title|name|the|chart|graph|into|to|a|an|as|pie|donut|bar|column|line|area|wide|wider|bigger|larger|full|width|top|only|on|in|dashboard|board|my|this|that|please|of|for|from|with|bars?|items?|categories|groups?|\d+)\b/gi, ' ')).split(' ').filter(function (w) { return w.length >= 3; });
+    return P.findIndex(function (tt) { var n2 = norm(tt); return words.length && words.every(function (w) { return n2.indexOf(w) >= 0; }); });
+  }
+  var TYPES = { pie: 'pie', donut: 'donut', doughnut: 'donut', bar: 'bar', column: 'column', line: 'line', area: 'area', stacked: 'stackedColumn', treemap: 'treemap', heatmap: 'heatmap' };
+  function editChart(ctx, s) {
+    var mt = /\b(?:make|change|turn|convert|show|display|draw|set)\b.*?\b(?:to|into|as|a|an)\s+(?:a\s+|an\s+)?(pie|donut|doughnut|bar|column|line|area|stacked|treemap|heat\s?map)\b/i.exec(s) || /\b(pie|donut|doughnut|bar|column|line|area|treemap|heat\s?map)\s+(?:chart|graph)\b/i.exec(s);
+    var mr = /\b(?:rename|retitle|call|title|name)\b\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|last|latest|chart\s*\d+|\d+(?:st|nd|rd|th)?\s+chart)\b\s*(?:chart|graph)?\s*)(?:to|as|:|-|=)?\s*["“'‘]?(.+?)["”'’]?\s*[.!]?\s*$/i.exec(s);
+    var mw = /\b(wide|wider|bigger|larger|full width|double width|narrow|narrower|smaller|normal width)\b/i.exec(s), mn = /\b(?:top|first)\s+(\d+)\b/i.exec(s);
+    if (!(mt || mr || (mw && /\b(chart|graph|first|second|third|last)\b/i.test(s)) || (mn && /\b(chart|graph)\b/i.test(s)))) return null;
+    var at = chartAt(s); if (at < 0 || at >= D().count()) { var P = D().titles(); say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('Which chart? Say “chart 2” or “the last chart”. The dashboard has: ', 'कौन-सा चार्ट? “chart 2” या “the last chart” कहें। डैशबोर्ड में हैं: ') + P.map(function (x, i) { return (i + 1) + '. ' + x; }).join(' · ')) + '</div>'); return Promise.resolve(); }
+    var pin = D().pin(at), patch = {}, did = [];
+    if (mr && mr[1]) { patch.title = mr[1].trim(); did.push(T('renamed to “' + patch.title + '”', 'नाम बदलकर “' + patch.title + '”')); }
+    else if (mt) { var ty = TYPES[mt[1].toLowerCase().replace(/\s+/g, '')]; var okFrom = ['column', 'bar', 'pie', 'donut', 'treemap', 'line', 'area', 'stackedColumn'].indexOf(pin.type) >= 0 && ['column', 'bar', 'pie', 'donut', 'treemap', 'line', 'area'].indexOf(ty) >= 0;
+      if (ty === 'heatmap' || ty === 'stackedColumn') okFrom = pin.spec && pin.spec.g >= 0;
+      if (!okFrom || !ty) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('A “' + pin.type + '” chart cannot be shown as a ' + mt[1] + ' — it is a different kind of picture (for example a spread or a relationship). Charts of totals by group can become a bar, column, pie, donut, treemap or line.', '“' + pin.type + '” चार्ट को ' + mt[1] + ' में नहीं दिखाया जा सकता।')) + '</div>'); return Promise.resolve(); }
+      patch.type = ty; did.push(T('now a ' + mt[1] + ' chart', 'अब ' + mt[1] + ' चार्ट')); }
+    if (mw) { var narrow = /narrow|smaller|normal/i.test(mw[1]); patch.w = narrow ? 1 : 2; did.push(narrow ? T('normal width', 'सामान्य चौड़ाई') : T('full width', 'पूरी चौड़ाई')); }
+    if (mn && !mt && !mr) { var sp = JSON.parse(JSON.stringify(pin.spec || {})); if (sp.x >= 0 && !sp.time) { sp.topN = +mn[1]; patch.spec = sp; did.push(T('top ' + mn[1] + ' only', 'केवल शीर्ष ' + mn[1])); } }
+    if (!did.length) return null;
+    D().update(at, patch); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Chart ' + (at + 1) + ' “' + (patch.title || pin.title) + '”: ' + did.join(', ') + '.', 'चार्ट ' + (at + 1) + ' “' + (patch.title || pin.title) + '”: ' + did.join(', ') + '।')) + '</div>', openBtn()); return Promise.resolve();
+  }
+
   C.dashCommand = function (q, ctx) {
     var s = q.trim(), low = s.toLowerCase(), on = DASH.test(s);
     var pinThis = /^\s*(pin|keep|save)\s+(this|it|that)(\s+(chart|graph))?\s*[.!]?\s*$/i.test(s) || /^\s*(add|put|include)\s+(this|it|that)(\s+(chart|graph))?\s+(to|on|in)\s+(the\s+)?(my\s+)?(dashboard|board)\s*[.!]?\s*$/i.test(s) || /^\s*(dashboard|board)\s+(this|it)\s*$/i.test(s);
@@ -93,6 +168,15 @@
       var ts = D().titles(), fl = D().filters();
       say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(state()) + '</div>' + (ts.length ? '<ol class="ch-steps">' + ts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') + (fl.length ? '<div class="ch-say">' + esc(T('Filtered to: ', 'फ़िल्टर: ') + fl.map(function (f) { return f.name + ' = ' + f.values.join(', '); }).join('; ')) + '</div>' : ''), openBtn()); return Promise.resolve();
     }
+    // explain / summarise
+    if (/\b(explain|summari[sz]e|summary|insights?|findings?|what does|what do|tell me about|interpret|narrate|read out|key takeaways?|takeaways?|so what)\b/i.test(s) || /\brefresh\b.*\b(findings?|insights?)\b/i.test(s)) {
+      return STL.dashPlan.refresh(ctx).then(function (r) { explainCard(r); });
+    }
+    // headline tiles
+    if (/\b(headline|kpi|tile|big number|key (?:number|figure)s?)\b/i.test(s) && /\b(add|put|show|include|make|create|insert|want)\b/i.test(s) && !/\b(hide|remove|delete|drop)\b/i.test(s) && !/\b(numbers?|figures?|tiles?)\s+(on|off)\b/i.test(s)) return addTile(ctx, s);
+    if (/\b(remove|delete|drop|take off|get rid of)\b/i.test(s) && /\b(headline|kpi|tile|big number)\b/i.test(s)) return dropTile(s);
+    // change one chart: type, title, width, how many bars
+    var ed = editChart(ctx, s); if (ed) return ed;
     // remove one chart
     if (/\b(remove|delete|drop|take (?:\w+ )?off|get rid of|undo)\b/i.test(s) && /\bchart|graph|last|first|latest|\bno\.?\s*\d|#\s*\d|\b\d+(st|nd|rd|th)\b/i.test(s) && !/\bfilter/i.test(s)) {
       var P = D().titles(), at = -1, mm;
@@ -117,15 +201,16 @@
       D().open(); setTimeout(function () { var b = document.querySelector(which); if (b) b.click(); }, 2500);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Opening the dashboard and preparing the file…', 'डैशबोर्ड खोलकर फ़ाइल तैयार हो रही है…')) + '</div>'); return Promise.resolve();
     }
-    // build a dashboard: with a list of charts, or from the best charts for this data
-    if (/\b(make|build|create|prepare|design|generate|set up|setup|start|give me|need|want)\b/i.test(s) && !/\b(add|pin|put|include)\b.*\b(to|on|in)\b.*\b(dashboard|board)\b/i.test(s)) {
+    // build a dashboard: from a list of charts you name, or planned by the analyst for the whole file / a topic ("for tips", "for credit card trips")
+    if (/\b(make|build|create|prepare|design|generate|set up|setup|start|give me|need|want|draw)\b/i.test(s) && !/\b(add|pin|put|include)\b.*\b(to|on|in)\b.*\b(dashboard|board)\b/i.test(s)) {
       var tail = (/\b(?:dash\s?board|board)\b\s*(?:with|of|showing|containing|that shows|which shows|for|on|about|:|-)?\s*(.*)$/i.exec(s) || [])[1] || '';
+      var pre = (/\b(?:make|build|create|prepare|design|generate|draw)\s+(?:me\s+|us\s+)?(?:a|an|the)?\s*(.*?)\s*\b(?:dash\s?board|board)\b/i.exec(s) || [])[1] || '';
       tail = tail.replace(/^(with|of|showing|containing|that shows|which shows|for|on|about|:|-)\s+/i, '').trim();
-      if (/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now)\b/i.test(tail) && tail.split(/\s+/).length <= 5 || !tail) tail = '';
-      var qs = tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; });
-      if (!qs.length) {
-        return D().suggest().then(function (n) { say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(n ? T('Added the ' + n + ' best charts for this data. ', 'इस डेटा के लिए ' + n + ' सबसे अच्छे चार्ट जोड़े। ') + state() : T('There is not enough variety in this data to suggest charts. Tell me the charts you want, for example “make a dashboard with total fare by payment type and trips by vendor”.', 'चार्ट सुझाने के लिए इस डेटा में पर्याप्त विविधता नहीं। मुझे बताएँ कौन-से चार्ट चाहिए।')) + '</div>', openBtn()); if (n) D().open(); });
-      }
+      var chartish = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare)\b|\b(total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top)\b/i;
+      var listy = tail && chartish.test(tail);
+      var focus = (listy ? '' : tail) || pre; focus = focus.replace(/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now|new|full|complete|whole)\b[\s,]*/i, '').trim();
+      var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
+      if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');
       return runList(ctx, qs).then(function (r) { report(r, true); });
     }

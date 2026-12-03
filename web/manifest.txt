@@ -85,5 +85,6 @@
 @file js/tasks/47-formulas.js
 @file js/tasks/45-chat.js
 @file js/tasks/48-cell-typing.js
+@file js/tasks/50-dash-planner.js
 @file js/tasks/49-chat-dashboard.js
 @file html/90-tail.html
