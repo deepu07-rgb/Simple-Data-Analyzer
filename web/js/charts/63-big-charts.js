@@ -38,10 +38,11 @@
     var p = need.length ? api('/api/engine/' + B().ds + '/chart', Object.assign({ kind: 'band_edges', cols: need, k: k }, scope())).then(function (r) { need.forEach(function (c) { var e = r.edges[String(c)]; cache[ckey('e' + c + ':' + k)] = e ? CH.bandsFromEdges(e) : null; }); }) : Promise.resolve();
     return p.then(function () { var o = {}; cols.forEach(function (c) { o[c] = cache[ckey('e' + c + ':' + k)]; }); return o; });
   };
-  BC.values = function (cols) {
-    var need = cols.filter(function (c) { return cache[ckey('v' + c)] === undefined; });
-    var p = need.length ? api('/api/engine/' + B().ds + '/chart', Object.assign({ kind: 'values', cols: need }, scope())).then(function (r) { need.forEach(function (c) { cache[ckey('v' + c)] = r.values[String(c)] || { distinct: 0, values: [] }; }); }) : Promise.resolve();
-    return p.then(function () { var o = {}; cols.forEach(function (c) { o[c] = cache[ckey('v' + c)]; }); return o; });
+  BC.values = function (cols, limit) {
+    var lim = limit || 41, tag = lim === 41 ? '' : ':' + lim;
+    var need = cols.filter(function (c) { return cache[ckey('v' + c + tag)] === undefined; });
+    var p = need.length ? api('/api/engine/' + B().ds + '/chart', Object.assign({ kind: 'values', cols: need, limit: lim }, scope())).then(function (r) { need.forEach(function (c) { cache[ckey('v' + c + tag)] = r.values[String(c)] || { distinct: 0, values: [] }; }); }) : Promise.resolve();
+    return p.then(function () { var o = {}; cols.forEach(function (c) { o[c] = cache[ckey('v' + c + tag)]; }); return o; });
   };
   BC.scalar = function (y, fn, conds) { return api('/api/engine/' + B().ds + '/chart', Object.assign({ kind: 'scalar', y: y, fn: fn, conds: conds || [] }, scope())); };
   BC.loadSample = function () {
@@ -105,7 +106,7 @@
 
   // ------------------------------------------------------------ building
   BC.build = function (type, spec, env) {
-    var big = B(), H = big.headers, sc = scope();
+    var big = B(), lg = env && env.legacy, H = lg ? lg.H : big.headers, sc = scope();   // lg: old-font (Kruti Dev / DevLys) file read as Unicode — names and group labels are shown converted
     if (spec._filters && spec._filters.length) sc = Object.assign({}, sc, { filters: sc.filters.concat(spec._filters) });   // extra conditions from a chat question
     function done(out, matched, extra) { out.big = Object.assign({ matched: matched }, extra || {}); return out; }
     if (BC.isAgg(type) && spec.bands && spec.x >= 0 && !isTime(spec) && !spec._bandsReady) {          // bands need the true min and max of the whole column
@@ -119,6 +120,7 @@
       if (type === 'heatmap' && !plan.hasG) return Promise.reject(new Error(T('Choose a second category column.', 'दूसरा श्रेणी कॉलम चुनें।')));
       if (type === 'sankey' && (!plan.hasG || spec.x === spec.g)) return Promise.reject(new Error(T('Choose two different category columns.', 'दो अलग श्रेणी कॉलम चुनें।')));
       return api('/api/engine/' + big.ds + '/chart', Object.assign({}, plan.req, sc)).then(function (res) {
+        if (lg) res = Object.assign({}, res, { rows: res.rows.map(function (r) { r = r.slice(); [spec.x, spec.g, spec.g2].forEach(function (c, k) { if (c >= 0 && lg.cols.indexOf(c) >= 0 && typeof r[k] === 'string' && r[k] !== '(Others)') r[k] = lg.conv(r[k]); }); return r; }) });
         var sy = BC.synth(res, plan, H, spec), s2 = BC.spec2(type, spec, plan, H);
         if (type === 'calendar' && !sy.rows.length) throw new Error(T('No dates could be read in this column.', 'इस कॉलम में कोई तारीख नहीं पढ़ी जा सकी।'));
         var c = CH.compute(type, s2, sy.headers, sy.rows, sy.idx, env);

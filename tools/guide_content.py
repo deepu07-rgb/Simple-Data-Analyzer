@@ -313,6 +313,8 @@ SECTIONS = [
         "**बातचीत से:** लिखें *DA 55% jodo*, *मकान किराया भत्ता 10% जोड़ो*, *सेवा के वर्ष निकालो* या अपना सूत्र, जैसे *= ROUND([मूल_वेतन] * 0.1) as बोनस*। कॉलम के नाम [कोष्ठक] में लिखें।"),
   ("tip", "Kruti Dev / DevLys files work in the chat as they are: you can ask in Unicode Hindi, Hinglish, English or even type in Kruti Dev. The chat can also convert the whole file to Unicode.",
           "कृतिदेव / देवलिस फ़ाइलें बातचीत में जैसी हैं वैसी ही चलती हैं: यूनिकोड हिंदी, हिंग्लिश, अंग्रेज़ी या कृतिदेव टाइपिंग में भी पूछें। बातचीत पूरी फ़ाइल को यूनिकोड में भी बदल सकती है।"),
+  ("tip", "Writing in the table like Excel: click a cell and type. In a Hindi column, the small bar under the cell lets you type Hindi by sound (kitne → कितने) or with the on-screen keyboard. In an old-font column (Kruti Dev / DevLys) the table shows readable Hindi, and what you type is saved in that column's own writing; choose Type Kruti keys to type Kruti Dev letters directly. Enter moves down, Ctrl+D / Ctrl+R fill, and search, sort and Find & Replace understand both spellings.",
+       "एक्सेल की तरह तालिका में लिखें: सेल पर क्लिक करके टाइप करें। हिंदी कॉलम में सेल के नीचे की छोटी पट्टी से आवाज़ के अनुसार हिंदी (kitne → कितने) या ऑन-स्क्रीन कीबोर्ड से लिखें। पुराने फ़ॉन्ट (कृतिदेव / देवलिस) वाले कॉलम में तालिका पढ़ने योग्य हिंदी दिखाती है और जो आप लिखते हैं वह उसी कॉलम की अपनी लिपि में सुरक्षित होता है; सीधे कृतिदेव अक्षर लिखने के लिए Type Kruti keys चुनें। Enter नीचे ले जाता है, Ctrl+D / Ctrl+R भरते हैं, और खोज, क्रम और Find & Replace दोनों वर्तनी समझते हैं।"),
  ]),
  # ------------------------------------------------------------------ 15
  dict(id="keys", icon="⌨️", en="Quick keys", hi="त्वरित कुंजियाँ", blocks=[

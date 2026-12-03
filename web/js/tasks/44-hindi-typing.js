@@ -85,11 +85,11 @@
     else {
       out = w.toLowerCase().replace(/chh|ch/g, 'c').replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/jh|z/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph|f/g, 'p').replace(/bh/g, 'b')
         .replace(/sh/g, 's').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/m(?=[pb])/g, 'n').replace(/[aeiouy]/g, '').replace(/[^a-z]/g, '');
-      if (/^h/.test(out) === false) out = out.replace(/([kgcjtdpb])h/g, '$1');
     }
-    return out.replace(/(.)\1+/g, '$1');
+    out = out.replace(/(.)\1+/g, '$1');
+    return out.length >= 3 && /n$/.test(out) ? out.slice(0, -1) : out;       // a closing nasal is often not written in English letters: gehu = गेहूँ
   };
-  function bare(x) { x = String(x); return x.normalize ? x.normalize('NFD').replace(/\u093C/g, '') : x; }
+  function bare(x) { x = String(x); return x.normalize ? x.normalize('NFD').replace(/\u093C/g, '').replace(/[\u0901\u0902]/g, '').replace(/\u0942/g, '\u0941').replace(/\u0940/g, '\u093F') : x; }   // spelling variants that are one word: ू/ु, ी/ि, ँ/ं, nukta
   function lev(a, b) { a = bare(a); b = bare(b); var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) d[i] = [i]; for (j = 0; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
   // a dictionary of Devanagari words (from the open file): { byKey: { key: [word, …] } }
   H.dict = function (texts) {
@@ -220,7 +220,9 @@
     q = q.replace(/\s+/g, ' ').trim();
     // 3. word order: Hindi puts the verb last and "which" late; the parser reads words, not order, so only tidy obvious pairs
     q = q.replace(/\bby (\S+) (highest|lowest)\b/, '$2 by $1');
-    return { q: q, subs: subs, changed: q !== q0.trim().toLowerCase() };
+    // words in English letters that are neither a word of the file nor one the parser knows: said, not silently dropped (gehu in a file that has no such word)
+    var left = hasDeva ? (q.match(/[a-z]{4,}/g) || []).filter(function (w) { return !lat[w] && !KEEPW[w] && !/^(highest|lowest|average|median|total|count|rows|percentage|ratio|trend|where|which|year|month|only|chart|each|every|different|many|monthly|forecast|clusters|findings|unusual|values|sentiment|comments|over|years|duplicate|empty)$/.test(w); }) : [];
+    return { q: q, subs: subs, left: left, changed: q !== q0.trim().toLowerCase() };
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
