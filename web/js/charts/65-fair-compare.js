@@ -320,7 +320,9 @@
   function yFn() { return FS.yCat ? function (cell) { var q = String(cell == null ? '' : cell).trim(); return q === '' ? null : (q === FS.yCat.value ? 100 : 0); } : null; }
   function yLabel() { return FS.yCat ? HD()[FS.yCat.col] + ' = ' + FS.yCat.value : HD()[FS.y]; }
   function yspec() { return FS.yCat ? { is: FS.yCat.value, scale: 100 } : undefined; }
-  function linCols() { return FS.adj.filter(function (c) { var p = FS.prof[c]; return p && p.numeric && !p.lowInt; }); }
+  // a number taken as a line or bands; one with only a few whole values (incomes 54,000 … 270,000 in 5 steps, a 1–5 grade) is compared group by group, exactly
+  function lineNum(p) { return !!(p && p.numeric && !p.lowInt && !(p.allInt && p.distinct <= 12)); }
+  function linCols() { return FS.adj.filter(function (c) { var p = FS.prof[c]; return p && lineNum(p); }); }
   function autoZero() { var p = FS.prof[FS.y]; return !FS.yCat && !!(p && p.score && p.zeroPct >= 0.01); }
   // the starting level of a before/after pair (Pre GPA for Post GPA, and for “Change in GPA”) is the first thing to hold equal
   function partner() { var P = STL.derive ? STL.derive.pairs(HD(), FS.prof) : [], y = FS.y, r = -1; P.forEach(function (p) { if (p.after === y || HD()[y] === p.name) r = p.before; }); return r; }
@@ -331,15 +333,15 @@
     FS.adj = FS.ranked.filter(function (r) { return !r.derived && !r.walls && !r.standIn && r.omega2 >= 0.01; }).slice(0, 3).map(function (r) { return r.col; });
     var pt = partner(); if (pt >= 0 && pt !== FS.f && cands.some(function (c) { return c.col === pt; })) FS.adj = [pt].concat(FS.adj.filter(function (c) { return c !== pt; })).slice(0, 3);
   }
-  function numFactor() { var p = FS.prof[FS.f]; return !!(p && p.numeric && !p.lowInt); }
+  function numFactor() { var p = FS.prof[FS.f]; return !!(p && lineNum(p)); }
   // on a large file the band edges come from EVERY row (the engine), not from the sample
   function exactOr(col, k, sampled) { var b = FS.ex && FS.ex[col + ':' + k]; return b || sampled(); }
   function factorBands() { return numFactor() ? exactOr(FS.f, 4, function () { return CH.quantileBands(viewIdx().map(function (i) { return CH.num(RD()[i][FS.f]); }), 4); }) : null; }
   function allBands(fb) { var b = bandsFor(FS.adj); if (fb) b[FS.f] = fb; return b; }
-  function bandsFor(cols) { var b = {}; cols.forEach(function (c) { var p = FS.prof[c]; if (p && p.numeric && !p.lowInt) b[c] = exactOr(c, 5, function () { return CH.quantileBands(viewIdx().map(function (i) { return CH.num(RD()[i][c]); }), 5); }); }); return b; }
+  function bandsFor(cols) { var b = {}; cols.forEach(function (c) { var p = FS.prof[c]; if (p && lineNum(p)) b[c] = exactOr(c, 5, function () { return CH.quantileBands(viewIdx().map(function (i) { return CH.num(RD()[i][c]); }), 5); }); }); return b; }
 
   function render() {
-    var H = HD(), numCols = FS.prof.filter(function (p) { return p.numeric; }), groupCols = FS.prof.filter(function (p) { return p.index !== FS.y; }).filter(function (p) { return !p.numeric || p.lowInt || (!p.idLike && !p.coord && p.distinct >= 8); }).filter(function (p) { return p.distinct >= 2 && !p.unique && (p.numeric && !p.lowInt ? true : p.distinct <= 200); }).map(function (p) { return p.numeric && !p.lowInt ? Object.assign({}, p, { name: p.name + T('  (a number, in 4 bands)', '  (संख्या, 4 समूहों में)') }) : p; });
+    var H = HD(), numCols = FS.prof.filter(function (p) { return p.numeric; }), groupCols = FS.prof.filter(function (p) { return p.index !== FS.y; }).filter(function (p) { return !p.numeric || !lineNum(p) || (!p.idLike && !p.coord && p.distinct >= 8); }).filter(function (p) { return p.distinct >= 2 && !p.unique && (lineNum(p) ? true : p.distinct <= 200); }).map(function (p) { return lineNum(p) ? Object.assign({}, p, { name: p.name + T('  (a number, in 4 bands)', '  (संख्या, 4 समूहों में)') }) : p; });
     var omega = {}, wall = {}; (FS.ranked || []).forEach(function (r) { omega[r.col] = r.omega2; if (r.walls) wall[r.col] = 1; });
     var cand = adjCandidates().map(function (c) { return { index: c.col, name: c.name + (c.kind === 'num' ? T(' (grouped low to high)', ' (कम से अधिक समूहों में)') : '') + (wall[c.col] ? T(' ⚠ may be set by the number', ' ⚠ शायद संख्या से तय') : ''), w: omega[c.col] || 0 }; }).sort(function (a, b) { return b.w - a.w; }).slice(0, 12);
     FS.adj = FS.adj.filter(function (c) { return c !== FS.f && c !== FS.y; });
@@ -365,14 +367,14 @@
   function disposeChart() { if (chart) { try { chart.dispose(); } catch (e) {} chart = null; } }
   function compute() {
     if (!isBig() || !STL.bigCharts.edges) { compute0(); return; }
-    var fe = numFactor() ? [FS.f] : [], le = FS.adj.filter(function (c) { var p = FS.prof[c]; return p && p.numeric && !p.lowInt; }); FS.ex = FS.ex || {}; var seq0 = FS.seq;
+    var fe = numFactor() ? [FS.f] : [], le = FS.adj.filter(function (c) { var p = FS.prof[c]; return p && lineNum(p); }); FS.ex = FS.ex || {}; var seq0 = FS.seq;
     Promise.all([fe.length ? STL.bigCharts.edges(fe, 4) : {}, le.length ? STL.bigCharts.edges(le, 5) : {}]).then(function (r) { fe.forEach(function (c) { if (r[0][c]) FS.ex[c + ':4'] = r[0][c]; }); le.forEach(function (c) { if (r[1][c]) FS.ex[c + ':5'] = r[1][c]; }); compute0(); }).catch(function () { compute0(); });
   }
   function compute0() {
     var out = $('frOut'); if (!out) return;
     if (FS.y < 0 || FS.f < 0 || (FS.yCat && FS.f === FS.y)) { out.innerHTML = '<div class="big-err">' + T('This file needs a measure (a number, or a yes/no column) and a column of groups.', 'इस फ़ाइल में एक संख्या वाला कॉलम और समूहों का कॉलम चाहिए।') + '</div>'; return; }
-    var fBands = factorBands(), H = HD(), names = [H[FS.f] + (fBands ? T(' (bands)', ' (समूह)') : '')].concat(FS.adj.map(function (c) { var p = FS.prof[c]; return H[c] + (p && p.numeric && !p.lowInt ? T(' (bands)', ' (समूह)') : ''); })),
-        shapeNames = function (shape) { return [names[0]].concat(FS.adj.map(function (c) { var p = FS.prof[c]; return H[c] + (p && p.numeric && !p.lowInt ? (shape === 'curve' ? T(' (curve)', ' (वक्र)') : T(' (straight line)', ' (सीधी रेखा)')) : ''); })); }, seq = ++FS.seq || (FS.seq = 1);
+    var fBands = factorBands(), H = HD(), names = [H[FS.f] + (fBands ? T(' (bands)', ' (समूह)') : '')].concat(FS.adj.map(function (c) { var p = FS.prof[c]; return H[c] + (p && lineNum(p) ? T(' (bands)', ' (समूह)') : ''); })),
+        shapeNames = function (shape) { return [names[0]].concat(FS.adj.map(function (c) { var p = FS.prof[c]; return H[c] + (p && lineNum(p) ? (shape === 'curve' ? T(' (curve)', ' (वक्र)') : T(' (straight line)', ' (सीधी रेखा)')) : ''); })); }, seq = ++FS.seq || (FS.seq = 1);
     out.innerHTML = '<div class="big-note">' + T('Calculating…', 'गणना हो रही है…') + '</div>';
     var done = function (cellsRes) {
       if (seq !== FS.seq || !$('frOut')) return;
