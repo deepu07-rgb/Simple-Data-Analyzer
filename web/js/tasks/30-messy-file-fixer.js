@@ -15,10 +15,11 @@
   var F = STL.fix = {};
 
   // ---------------------------------------------------------------- helpers
-  function s(v) { return v == null ? '' : String(v); }
+  function s(v) { return typeof v === 'string' ? v : v == null ? '' : String(v); }
   var ZERO_WIDTH = /[​-‍⁠﻿]/g;
   var ODD_SPACES = /[   -   　\t]/g;
-  function isBlank(v) { return s(v).replace(ZERO_WIDTH, '').replace(ODD_SPACES, ' ').trim() === ''; }
+  var PLAIN_FILLED = /[^\s​-‍⁠﻿   -   　]/;   // a character that is neither a space nor an invisible one
+  function isBlank(v) { if (typeof v === 'number') return false; var t = s(v); return t === '' || !PLAIN_FILLED.test(t); }
   function width(grid) { var w = 0; grid.forEach(function (r) { if (r.length > w) w = r.length; }); return w; }
   function pad(grid) { var w = width(grid); return grid.map(function (r) { var o = r.slice(); while (o.length < w) o.push(''); return o; }); }
   function filled(row) { var n = 0; row.forEach(function (v) { if (!isBlank(v)) n++; }); return n; }
@@ -28,7 +29,8 @@
 
   // Devanagari digits
   var DEV0 = 0x0966;
-  function devToAscii(t) { return s(t).replace(/[०-९]/g, function (c) { return String(c.charCodeAt(0) - DEV0); }); }
+  var DEV_DIGIT = /[०-९]/;
+  function devToAscii(t) { t = s(t); return DEV_DIGIT.test(t) ? t.replace(/[०-९]/g, function (c) { return String(c.charCodeAt(0) - DEV0); }) : t; }
   function hasDevDigit(t) { return /[०-९]/.test(t); }
 
   var NUMBER_LIKE = /^[\s+\-(]*(?:₹|rs\.?|inr)?\s*[\d,.०-९]+/i;
