@@ -152,6 +152,10 @@
 
   // "add a column Total = Qty * Rate", "Qty aur Rate ka guna", "Amount ka 10 percent"
   var OPS = [[/^\s*(?:\*|x|×|times|multiplied\s+by|into|guna|गुणा)\s*$/i, 'mul'], [/^\s*(?:\/|÷|divided\s+by|by|bhag|भाग)\s*$/i, 'div'], [/^\s*(?:\+|plus|jod|जोड़)\s*$/i, 'add'], [/^\s*(?:-|−|minus|ghata|घटा)\s*$/i, 'sub']];
+  // the name given to a new column: "new column Remarks", "column called Follow up", "नए कॉलम टिप्पणी में"
+  var NEWCOL_EN = /\b(?:(?:a|the)\s+)?(?:new\s+)?(?:column|col|kolam)\s+(?:called\s+|named\s+)?["'“]?([A-Za-z\u0900-\u097F][\w\u0900-\u097F]*(?:[ _][A-Za-z\u0900-\u097F][\w\u0900-\u097F]*)?)["'”]?(?=\s+(?:with|where|for|jahan|and|aur|if|when|marking|having|containing|whose)\b|\s*$|\s*[,.;])/i;
+  var NEWCOL_HI = /(?:नए|नया|नई|new|naya|naye|nayi)\s+(?:कॉलम|कालम|column|kolam)\s+["'“]?([\u0900-\u097FA-Za-z][\w\u0900-\u097F]*(?:[ _][\u0900-\u097FA-Za-z][\w\u0900-\u097F]*)?)["'”]?\s+(?:में|me|mein|in)(?=\s|$)/i;
+  var COLSTOP = /^(with|where|for|and|called|named|in|to|of|the|a|jodo|banao|जोड़ो|जोड़ें|बनाओ|में|का|की|के|which|that|for)$/i;
   function readCalc(t, raw, refs, ctx) {
     // ("विभाग" holds "भाग": the Hindi words must stand alone)
     if (!/\b(add|new|create|make|naya|nayi|banao|column\s+(?:called|named))\b|नया|बनाओ|=|\b(guna|ghata|bhag)\b|(?:^|[^\u0900-\u097F])(?:गुणा|भाग|घटा)(?![\u0900-\u097F])/i.test(t)) return null;
@@ -342,7 +346,10 @@
       var mv = quoted.length ? quoted.shift() : null;
       if (mv == null) { var wm = /\b(?:write|put|enter|fill(?:\s+in)?|type)\s+(.{1,40}?)\s+(?:in|into|under|for)\s+(?:the\s+)?(?:column|col\b|cells?\b|[A-Za-z\u0900-\u097F_])/i.exec(raw) || /(?:^|\s)(?:me|mein|में)\s+(.{1,40}?)\s+(?:likho|likh\s+do|bharo|daalo|लिखो|लिख\s*दो|लिखें|भरो|डालो)/i.exec(raw); if (wm) mv = wm[1].replace(/^["'“]|["'”]$/g, '').trim(); }
       // "… टिप्पणी कॉलम में 'जाँच करें' लिखो", "write 'check' in remarks": a column the file does not have is added — never written over another column
-      var nc = /(?:^|\s)([\u0900-\u097FA-Za-z_][\w\u0900-\u097F_]*(?:\s[\u0900-\u097FA-Za-z_][\w\u0900-\u097F_]*)?)\s+(?:कॉलम|कालम|column|kolam)\s+(?:में|me|mein|par|पर)(?=\s|$)/i.exec(raw) || /\b(?:in|into|under)\s+(?:the\s+|a\s+)?(?:new\s+)?(?:column\s+)?["'“]?([A-Za-z\u0900-\u097F_][\w\u0900-\u097F_]*(?:\s[A-Za-z\u0900-\u097F_][\w\u0900-\u097F_]*)?)["'”]?\s*(?:column)?\s*(?=$|where|for|jahan|[,.;])/i.exec(raw);
+      // "in a new column Remarks", "नए कॉलम टिप्पणी में": always a new column
+      var nn0 = NEWCOL_EN.exec(raw) || NEWCOL_HI.exec(raw);
+      if (nn0 && /\b(new|naya|nayi|naye)\b|नए|नया|नई/i.test(nn0[0]) && !COLSTOP.test(nn0[1].split(/\s+/)[0])) { act.newCol = nn0[1].trim().replace(/\s+/g, '_'); delete act.cols; delete act.row; }
+      var nc = act.newCol ? null : /(?:^|\s)([\u0900-\u097FA-Za-z_][\w\u0900-\u097F_]*(?:\s[\u0900-\u097FA-Za-z_][\w\u0900-\u097F_]*)?)\s+(?:कॉलम|कालम|column|kolam)\s+(?:में|me|mein|par|पर)(?=\s|$)/i.exec(raw) || /\b(?:in|into|under)\s+(?:the\s+|a\s+)?(?:new\s+)?(?:column\s+)?["'“]?([A-Za-z\u0900-\u097F_][\w\u0900-\u097F_]*(?:\s[A-Za-z\u0900-\u097F_][\w\u0900-\u097F_]*)?)["'”]?\s*(?:column)?\s*(?=$|where|for|jahan|[,.;])/i.exec(raw);
       if (nc && ctx && ctx.H) {
         var FILL = /^(the|a|an|new|naya|nayi|नया|नए|नई|वहाँ|वहां|wahan|waha|उस|उन|इन|us|un|in|ke|ki|ka|के|की|का|column|कॉलम)$/i;
         var ws = nc[1].split(/\s+/).filter(function (w) { return !FILL.test(w); }), want = ws.join(' '), key = function (x) { return s(x).toLowerCase().replace(/[_\s]+/g, ' ').trim(); };
@@ -359,8 +366,12 @@
     }
     if (act.kind === 'flag') {
       var nm = /\b(?:called|named|name|naam)\s+"?([^",.;]+?)"?(?=\s+(?:where|for|jahan|jaha|jisme|jinme|with|marking|that|which|and|aur|if|when)\b|[",.;]|$)/i.exec(raw), lab = /\bmark\s+(?:them|these|those|rows?)?\s*(?:as|with)\s+"?([^",.;]+)"?/i.exec(raw);
-      act.name = nm ? nm[1].trim() : (quoted.length ? quoted.shift() : null);
-      act.yes = lab ? lab[1].trim() : 'Yes'; act.no = lab ? '' : 'No';
+      // "write 'check' in a new column Remarks", "add a column Remarks with 'check'", "नए कॉलम टिप्पणी में 'जाँच' लिखो": the name is the word after "column", the quoted text is what to write
+      var cn = NEWCOL_EN.exec(raw) || NEWCOL_HI.exec(raw), cnName = cn && !COLSTOP.test(cn[1].split(/\s+/)[0]) ? cn[1].trim() : null;
+      var writes = /\b(write|put|enter|fill|likho|likh\s+do|bharo|daalo|with|having|containing)\b|लिखो|लिख\s*दो|लिखें|भरो|डालो|के\s+साथ/i.test(raw);
+      act.name = nm ? nm[1].trim() : cnName || (quoted.length ? quoted.shift() : null);
+      var said = (nm || cnName) && writes && quoted.length ? quoted.shift() : null;
+      act.yes = lab ? lab[1].trim() : said != null ? said : 'Yes'; act.no = lab || said != null ? '' : 'No';
     }
     return { ok: true, command: (!!action && action.kind !== 'count') || scope.kind !== 'all' || refs.some(function (r) { return r.how === 'letter'; }), scope: scope, lets: lets, conds: conds, action: act, text: s(text), notes: notes };
   };

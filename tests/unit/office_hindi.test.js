@@ -43,3 +43,13 @@ test('“write … in a column” never writes over another column: a missing co
   p = AG.read('write "OK" in the post column where district is jaipur', C);
   assert.deepStrictEqual(Array.from(p.action.cols), [2]); assert.strictEqual(p.action.newCol, undefined);
 });
+test('a new column is named by the word after “column”; the quoted text is what goes in it', () => {
+  const C = { H, R, cat };
+  for (const q of ["where district is jaipur write 'check' in a new column Remarks", "where district is jaipur write 'check' in new column called Remarks", "add a column Remarks with 'check' where district is jaipur"]) {
+    const a = AG.read(q, C).action; assert.strictEqual(a.kind, 'flag', q); assert.strictEqual(a.name, 'Remarks', q); assert.strictEqual(a.yes, 'check', q); assert.strictEqual(a.no, '', q);
+  }
+  const h = AG.read("जहाँ जिला जयपुर है वहाँ नए कॉलम टिप्पणी में 'जाँच' लिखो", C).action;
+  assert.strictEqual(h.newCol, 'टिप्पणी'); assert.strictEqual(h.value, 'जाँच'); assert.ok(!h.cols);    // never written into जिला
+  const m = AG.read('mark jaipur rows in a new column called Follow up', C).action;
+  assert.strictEqual(m.name, 'Follow up'); assert.strictEqual(m.yes, 'Yes'); assert.strictEqual(m.no, 'No');
+});
