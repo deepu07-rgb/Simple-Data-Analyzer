@@ -22,11 +22,37 @@
 
   // ------------------------------------------------------------ what the open file holds (rebuilt when the file changes)
   function sig() { return big() ? 'B' + BIG.ds : 'S' + (typeof headers !== 'undefined' ? headers.join('\u0001') : '') + '|' + (typeof rawData !== 'undefined' ? rawData.length : 0); }
+  // ---- old Hindi fonts: columns typed in Kruti Dev / DevLys are read as Unicode Hindi (a shadow copy; the table itself is not changed)
+  var EN_HDR = /^(s\.?\s*no\.?|sr\.?\s*no\.?|sl\.?\s*no\.?|id|no\.?|date|name|code|amount|total|status|remarks?)$/i;
+  function legacyView(H, R) {
+    var L = STL.legacy; if (!L || !H || !R) return null;
+    // columns added later in Unicode ("आयु समूह") do not stop the old-font headers from being read
+    var cols = L.columns(H, R), named = H.map(String).filter(function (h) { return h && !/^[\d\s._-]*$/.test(h); }), plain = named.filter(function (h) { return !/[ऀ-ॿ]/.test(h); });
+    var hdr = plain.length >= 2 && plain.length > named.length / 2 && L.textLooks(plain);
+    if (!cols.length && !hdr) return null;
+    var memo = {}, conv = function (v) { if (memo[v] === undefined) memo[v] = L.toUnicode(v); return memo[v]; };
+    var H2 = H.map(function (h) { h = String(h == null ? '' : h); return !hdr || /[ऀ-ॿ]/.test(h) || EN_HDR.test(h.trim()) || /^[\d\s._-]*$/.test(h) ? h : h.split('_').map(function (x) { return x ? conv(x) : x; }).join('_'); });
+    var R2 = R.map(function (r) { var x = r.slice(); cols.forEach(function (c) { var v = x[c]; if (typeof v === 'string' && v.trim() && !/[ऀ-ॿ]/.test(v) && !/^[\d\s.,:/-]+$/.test(v)) x[c] = conv(v); }); return x; });
+    return { H: H2, R: R2, cols: cols, hdr: hdr };
+  }
+  C.legacyView = legacyView;
+  // the table as the chat reads it right now (used again when an instruction is carried out)
+  function liveView(cat) { var lv = !big() && typeof rawData !== 'undefined' ? legacyView(headers, rawData) : null; return lv ? { H: lv.H, R: lv.R, cat: cat, legacyCols: lv.cols } : { H: headers, R: rawData, cat: cat }; }
+  // turn the file itself into Unicode (one Undo step)
+  C.convertLegacy = function () {
+    var lv = legacyView(headers, rawData); if (!lv) return 0;
+    try { pushUndo(); } catch (e) { /* undo is optional */ }
+    var n = 0; rawData.forEach(function (r, ri) { lv.cols.forEach(function (c) { if (r[c] !== lv.R[ri][c]) { r[c] = lv.R[ri][c]; n++; } }); });
+    if (lv.hdr) lv.H.forEach(function (h, i) { if (headers[i] !== h) { headers[i] = h; n++; } });
+    try { showTable(); } catch (e) { try { renderTable(); } catch (e2) { /* table */ } }
+    try { autoSave(); } catch (e) { /* storage */ }
+    C.ctx = null; return n;
+  };
   function context() {
     if (C.ctx && C.ctx.sig === sig()) return Promise.resolve(C.ctx);
     if (!big() && !U.hasData()) return Promise.reject(new Error(T('Open a file first — then ask me anything about it.', 'पहले फ़ाइल खोलें — फिर उसके बारे में कुछ भी पूछें।')));
-    var make = function (H, R) {
-      var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat) }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; C.lastAgent = null; return C.ctx; };
+    var make = function (H, R, lv) {
+      var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat), legacy: lv || null }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; C.lastAgent = null; return C.ctx; };
       if (!big()) return Promise.resolve(fin());
       var ids = cat.filter(function (c) { return c.catOk && c.p.distinct >= 2; }).map(function (c) { return c.i; }).slice(0, 60);
       return STL.bigCharts.values(ids).then(function (V) { A.refine(cat, V); return fin(); }).catch(fin);
@@ -35,7 +61,8 @@
       var go = function () { return make(BIG.headers, STL.bigCharts.sample.rows); };
       return STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample().then(go) : go();
     }
-    return make(headers, rawData);
+    var lv = legacyView(headers, rawData);
+    return make(lv ? lv.H : headers, lv ? lv.R : rawData, lv);
   }
 
   // ------------------------------------------------------------ understanding: rules first (Hinglish -> parser words), with the last question for follow-ups
@@ -60,7 +87,8 @@
       if (onlyType && noCols && shortQ && ['count_by', 'agg_by', 'top', 'trend', 'cross'].indexOf(C.last.res.intent) >= 0) return { res: C.last.res, nq: C.last.nq, read: read, follow: true, type: onlyType, base: C.last };
       var adds = (res.vals && res.vals.length) || (res.cols && res.cols.length);
       if (onlyType && noCols && shortQ) return { res: { intent: 'none', conf: 0, say: T('That answer is not a chart. Ask for a figure by group, for example “… by …”, and then ask for a pie or a table.', 'वह उत्तर चार्ट नहीं है। किसी समूह के अनुसार आँकड़ा पूछें, जैसे “… के अनुसार …”, फिर पाई या तालिका माँगें।') }, nq: raw, read: read, follow: false, type: null };
-      if ((FOLLOW.test(raw) && adds) || (shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
+      var ownQ = res.intent === 'count' && res.conf >= 0.8 && !FOLLOW.test(raw);              // "जोधपुर में स्वीकृत आवेदन" is a question of its own
+      if ((FOLLOW.test(raw) && adds) || (!ownQ && shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
         var r2 = A.parse(C.last.nq + ' ' + nq, ctx.H, ctx.R, ctx.cat);
         if (r2.conf >= 0.6 && r2.intent !== 'none') { res = r2; nq = C.last.nq + ' ' + nq; follow = true; }
       }
@@ -102,7 +130,7 @@
   function chartSpec(I) {
     var yc = I.y >= 0 && I.fn !== 'count' ? { col: I.y, fn: I.fn } : { col: -1, fn: 'count' };
     if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || 0 } };
-    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? 'month' : undefined, sort: 'label' } };
+    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label' } };
     if (I.intent === 'cross') return { type: 'stackedColumn', spec: { x: I.x, g: I.g, ys: [yc], sort: 'desc', maxGroups: 10, topN: I.topN || 0 } };
     if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
     if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };
@@ -191,17 +219,42 @@
   function wire(card) {
     card.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { $('chatIn').value = b.dataset.q; send(); }; });
   }
+  function legacyNote(ctx) {
+    if (!ctx.legacy) return '';
+    var names = ctx.legacy.cols.map(function (c) { return ctx.H[c]; }).slice(0, 6).join(', ');
+    return '<div class="ch-say" style="margin-top:6px;color:#b45309">🔤 ' + esc(T('This file is typed in an old Hindi font (Kruti Dev / DevLys)' + (ctx.legacy.hdr ? ', column names too' : '') + '. I read it as Unicode Hindi' + (names ? ' (' + names + ')' : '') + ', so you can ask in Hindi, Hinglish, English — or type in Kruti Dev. Your file is not changed.',
+      'यह फ़ाइल पुराने हिंदी फ़ॉन्ट (कृतिदेव / देवलिस) में है' + (ctx.legacy.hdr ? ', कॉलम नाम भी' : '') + '। मैं इसे यूनिकोड हिंदी में पढ़ता हूँ' + (names ? ' (' + names + ')' : '') + ', इसलिए हिंदी, हिंग्लिश, अंग्रेज़ी — या कृतिदेव में भी पूछें। आपकी फ़ाइल नहीं बदली गई।')) + '</div>' +
+      (ctx.big ? '' : '<div class="ch-acts"><button class="tb-btn" data-legacy="1">' + esc(T('Convert the file to Unicode Hindi', 'फ़ाइल को यूनिकोड हिंदी में बदलें')) + '</button></div>');
+  }
   function welcome() {
     context().then(function (ctx) {
-      var card = addCard(T('Hello!', 'नमस्ते!'), '<div>' + T('Ask me about <b>' + esc(($('documentName') || {}).textContent || 'your file') + '</b> — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' rows, ' + ctx.H.length + ' columns. Type in English, in हिंदी, or in Hinglish (<i>kul rashi kitni hai</i>). Use <b>अ Hindi</b> below to type Hindi by sound, or ⌨ for a Hindi keyboard.', '<b>' + esc(($('documentName') || {}).textContent || 'आपकी फ़ाइल') + '</b> के बारे में पूछें — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' पंक्तियाँ, ' + ctx.H.length + ' कॉलम। अंग्रेज़ी, हिंदी या हिंग्लिश (<i>kul rashi kitni hai</i>) में लिखें। नीचे <b>अ हिंदी</b> से आवाज़ के अनुसार हिंदी लिखें, या ⌨ से हिंदी कीबोर्ड।') + '</div><div class="ch-say" style="margin-top:6px">' + T('Every number is counted from your rows by the app — nothing is guessed, nothing leaves this computer.', 'हर संख्या ऐप आपकी पंक्तियों से गिनता है — कुछ भी अनुमान नहीं, कुछ भी इस कंप्यूटर से बाहर नहीं जाता।') + '</div>' + exChips(examples(ctx)));
+      var card = addCard(T('Hello!', 'नमस्ते!'), '<div>' + T('Ask me about <b>' + esc(($('documentName') || {}).textContent || 'your file') + '</b> — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' rows, ' + ctx.H.length + ' columns. Type in English, in हिंदी, or in Hinglish (<i>kul rashi kitni hai</i>). Use <b>अ Hindi</b> below to type Hindi by sound, or ⌨ for a Hindi keyboard.', '<b>' + esc(($('documentName') || {}).textContent || 'आपकी फ़ाइल') + '</b> के बारे में पूछें — ' + fmt(ctx.big ? BIG.total : ctx.R.length) + ' पंक्तियाँ, ' + ctx.H.length + ' कॉलम। अंग्रेज़ी, हिंदी या हिंग्लिश (<i>kul rashi kitni hai</i>) में लिखें। नीचे <b>अ हिंदी</b> से आवाज़ के अनुसार हिंदी लिखें, या ⌨ से हिंदी कीबोर्ड।') + '</div><div class="ch-say" style="margin-top:6px">' + T('Every number is counted from your rows by the app — nothing is guessed, nothing leaves this computer.', 'हर संख्या ऐप आपकी पंक्तियों से गिनता है — कुछ भी अनुमान नहीं, कुछ भी इस कंप्यूटर से बाहर नहीं जाता।') + '</div>' + legacyNote(ctx) + exChips(examples(ctx)));
+      var cv = card.querySelector('[data-legacy]');
+      if (cv) cv.onclick = function () { var n = C.convertLegacy(); cv.parentNode.innerHTML = '<span class="ch-ok">✔ ' + esc(T(fmt(n) + ' cells and names changed to Unicode Hindi. Undo brings the old font back.', fmt(n) + ' सेल और नाम यूनिकोड हिंदी में बदले। Undo से पुराना फ़ॉन्ट वापस आ जाएगा।')) + '</span>'; };
       wire(card);
     }).catch(function (e) { addCard(T('Hello!', 'नमस्ते!'), '<div>' + esc(e.message) + '</div>'); });
   }
 
   // ------------------------------------------------------------ one question -> one answer card
+  // a question typed with a Kruti Dev / DevLys keyboard ("ftyk okj dqy jkf'k") is read as Unicode Hindi
+  C.legacyQuestion = function (q, ctx) {
+    var L = STL.legacy; if (!L || !ctx || !ctx.legacy || /[ऀ-ॿ]/.test(q) || !/^[\x20-\x7e\u00a0-\u00ff\u2018-\u201e\u2020-\u2030]+$/.test(q) || HI.isHinglish(q)) return null;
+    var words = q.trim().split(/\s+/), u = L.toUnicode(q);
+    if (!/[ऀ-ॿ]/.test(u)) return null;
+    // plain lower-case words ("sakal vetan nikalo") are Hinglish unless what they turn into is Hindi this file or a question uses
+    var marks = /[;'`\[\]{}~|\\\/&^]|[a-z][A-Z]|\b(gS|gSa|esa|dk|dh|ds|vkSj|ls|dks|fdrus|dqy)\b/.test(q);
+    var dict = HI && HI.fileDict ? HI.fileDict(ctx.H, ctx.cat) : null, COMMON = /^(का|की|के|में|है|हैं|और|से|को|कुल|वार|औसत|कितने|कितनी|कितना|सबसे|किस|कौन|क्या|दिखाओ|बताओ|जहाँ|जिनमें|वाले|वाली|लिए|अनुसार|प्रति|हर)$/;
+    var known = u.split(/[^ऀ-ॿ]+/).filter(function (w) { return w.length >= 2 && (COMMON.test(w) || (dict && dict.words && Object.keys(dict.words).some(function (x) { return x === w || (w.length >= 3 && x.indexOf(w) === 0); }))); });
+    var all = u.split(/[^ऀ-ॿ]+/).filter(function (w) { return w.length >= 2; });
+    return (marks && (L.looks(q) || L.textLooks(words) || known.length)) || (all.length && known.length >= Math.max(1, Math.ceil(all.length / 2))) ? u : null;
+  };
   function send() {
     var inp = $('chatIn'), q = inp.value.trim(); if (!q) return; inp.value = ''; inp.style.height = 'auto'; addMe(q);
-    context().then(function (ctx) { return answer(q, ctx); }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
+    context().then(function (ctx) {
+      var uq = C.legacyQuestion(q, ctx);
+      if (uq) { var n = document.createElement('div'); n.className = 'ch-say'; n.style.alignSelf = 'flex-end'; n.textContent = T('🔤 Read from Kruti Dev / DevLys typing as: ', '🔤 कृतिदेव / देवलिस टाइपिंग से पढ़ा: ') + uq; $('chatThread').appendChild(n); q = uq; }
+      return answer(q, ctx);
+    }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
   function usedLine(ctx, n, conds, cols, extra) {
@@ -224,12 +277,14 @@
     // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
     var dq0 = !pre && !noDays && !/\b(add|create|insert|new|naya|nayi|jodo)\b|जोड़ो|नया/i.test(q) && /\b(average|avg|mean|median|total|max|maximum|min|minimum|how long|by|wise|per|each)\b|औसत|कुल|अनुसार|वार/i.test(q) ? daysQuestion(q, ctx) : null;
     if (dq0) return daysAnswer(q, ctx, dq0, title0);
+    // "DA 55% jodo", "add HRA 10% of basic", "retirement date nikalo", "= [Basic] * 0.5 as DA": a ready formula
+    var fx0 = !pre && formulaAsked(q, ctx); if (fx0) return formulaAnswer(q, ctx, fx0, title0);
     if (plan && plan.ok && (plan.command || C.lastAgent && follows(plan))) return agentAnswer(q, ctx, plan, title0);
     var u = pre || C.understand(q, ctx), I = u.res, title = title0;
     // a follow-up that only changes the drawing
     if (u.base && u.type) return drawGrouped(ctx, u.base.res, u, title, u.type);
     // "how many applicants are above 80 years of age", "average amount where age is below 18": conditions with numbers are read by the agent
-    if (plan && plan.ok && plan.conds.length && ['count', 'report'].indexOf(plan.action.kind) >= 0 && (!I.intent || I.intent === 'none' || I.conf < 0.6 || plan.conds.some(function (c) { return c.op && c.op !== 'eq'; }))) return agentAnswer(q, ctx, plan, title0);
+    if (plan && plan.ok && plan.conds.length && plan.conds.every(function (c) { return c.value != null && c.value !== '' || c.ref || c.col2 != null || c.op === 'empty' || c.op === 'filled'; }) && ['count', 'report'].indexOf(plan.action.kind) >= 0 && (!I.intent || I.intent === 'none' || I.conf < 0.6 || plan.conds.some(function (c) { return c.op && c.op !== 'eq'; }))) return agentAnswer(q, ctx, plan, title0);
     // "average days between applied on and sanctioned on by district": the days are a column to add first
     var dq = !noDays && daysQuestion(q, ctx); if (dq && (!I.intent || I.intent === 'none' || I.conf < 0.6 || I.y !== dq.have)) return daysAnswer(q, ctx, dq, title0);
     if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
@@ -284,12 +339,55 @@
     card.querySelector('[data-days]').onclick = function () {
       if (ctx.big) { card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">' + T('In Large File mode, add it with Calculated column in the Large File view.', 'बड़ी फ़ाइल मोड में इसे बड़ी फ़ाइल दृश्य के “गणना कॉलम” से जोड़ें।') + '</span>'; return; }
       var AGx = STL.agent, plan = { ok: true, scope: { kind: 'all' }, lets: [], conds: [], action: { kind: 'calc', a: dq.b, op: 'sub', b: { col: dq.a }, days: true, name: dq.name }, text: q, notes: [] };
-      var C3 = { H: headers, R: rawData, cat: ctx.cat }, r2 = AGx.evaluate(plan, C3, AGx.order()), out = AGx.apply(plan, C3, r2);
+      var C3 = liveView(ctx.cat), r2 = AGx.evaluate(plan, C3, AGx.order()), out = AGx.apply(plan, C3, r2);
       card.querySelector('.ch-acts').innerHTML = '<span class="ch-ok">✔ ' + esc(T('Column “' + out.name + '” added', 'कॉलम “' + out.name + '” जोड़ा')) + '</span><button class="tb-btn" data-undo="1">↶ ' + T('Undo', 'पूर्ववत') + '</button>';
       card.querySelector('[data-undo]').onclick = function () { if (typeof undoAction === 'function') undoAction(); card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">↶ ' + T('Undone.', 'पूर्ववत किया।') + '</span>'; };
       context().then(function (c2) { var d2 = daysQuestion(q, c2); return answer(d2 && d2.have >= 0 ? (d2.ask.indexOf(d2.name) >= 0 ? d2.ask : 'average ' + d2.name) : 'average ' + out.name, c2, null, true); });
     };
     wire(card); return Promise.resolve();
+  }
+  // ------------------------------------------------------------ ready formulas from the chat
+  var NOT_FX = /\b(chart|graph|plot|pie|bar|line|by|wise|per|each|how many|average|avg|mean|count|show|list|which|kitne|kitna|dikhao|batao)\b|चार्ट|ग्राफ|वार|अनुसार|कितने|कितना|औसत|दिखाओ|दिखाएँ|बताओ|कौन/i;
+  var AGENTISH = /\b(group|groups|band|bands|bucket|slab|where|whose|jahan|jinme|colou?r|filter|sort|delete|remove|hatao)\b|समूह|वर्ग|स्लैब|जहाँ|जहां|जिनमें|जिनका|रंग|लाल|पीला|हरा|छाँटो|हटाओ|क्रम में/i;
+  function formulaAsked(q, ctx) {
+    var FX = STL.fx; if (!FX || ctx.big || typeof headers === 'undefined' || !headers.length) return null;
+    var f; try { f = FX.fromText(q, headers, rawData); } catch (e) { return null; }
+    if (!f) return null;
+    if (f.expr) return f;                                                     // written out by the user
+    if (NOT_FX.test(q.replace(/\b(per\s*cent|percent)\b/gi, '')) || AGENTISH.test(q)) return null;
+    return f;
+  }
+  function formulaAnswer(q, ctx, f, title) {
+    var FX = STL.fx, H2 = FX.view(headers), hi = /[ऀ-ॿ]/.test(q) || (typeof uiLanguage !== 'undefined' && uiLanguage === 'hi'), b, err = '';
+    if (f.tpl) {
+      if (f.fit.missing.length) {
+        var c0 = addCard(title, '<div>' + esc(T('For “' + f.tpl.t.en + '” I need a column like: ', '“' + f.tpl.t.hi + '” के लिए ऐसा कॉलम चाहिए: ') + f.fit.missing.map(function (m) { return T(m.t.en, m.t.hi); }).join(', ')) + '</div>' +
+          '<div class="ch-acts"><button class="tb-btn primary" data-fx="1">🧮 ' + T('Choose the columns', 'कॉलम चुनें') + '</button></div>');
+        c0.querySelector('[data-fx]').onclick = function () { STL.openFormulas({ tpl: f.tpl.id, params: f.params }); };
+        return Promise.resolve();
+      }
+      b = FX.build(f.tpl, f.fit.cols, f.params, H2, hi);
+    } else b = { expr: f.expr, name: f.name };
+    var pv = null; try { pv = FX.preview(b.expr, headers, rawData, 5, H2); } catch (e) { err = e.message; }
+    var head = '<div class="ch-say">' + T('Ready formula: ', 'तैयार सूत्र: ') + '<b>' + esc(f.tpl ? T(f.tpl.t.en, f.tpl.t.hi) : T('your formula', 'आपका सूत्र')) + '</b>' + (f.tpl ? ' — ' + esc(T(f.tpl.d.en, f.tpl.d.hi)) : '') + '</div>' +
+      '<div class="ch-head-line"><code>' + esc(b.name) + ' = ' + esc(b.expr) + '</code></div>';
+    if (err) { var ce = addCard(title, head + '<div class="big-err">' + esc(err) + '</div><div class="ch-acts"><button class="tb-btn" data-fx="1">🧮 ' + T('Fix it in Ready formulas', 'तैयार सूत्र में ठीक करें') + '</button></div>'); ce.querySelector('[data-fx]').onclick = function () { STL.openFormulas({ own: true, expr: b.expr }); }; return Promise.resolve(); }
+    var tbl = '<table class="ch-tbl"><tr>' + pv.cols.map(function (c) { return '<th>' + esc(H2[c]) + '</th>'; }).join('') + '<th>→ ' + esc(b.name) + '</th></tr>' + pv.rows.map(function (r) { return '<tr>' + r.vals.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '<td><b>' + esc(r.out) + '</b></td></tr>'; }).join('') + '</table>';
+    var card = addCard(title, head + '<div class="ch-say">' + T('First rows, worked out:', 'पहली पंक्तियाँ, गणना सहित:') + '</div>' + tbl +
+      '<div class="ch-say">' + esc(T('The new column is filled for all ' + fmt(rawData.length) + ' rows and stays up to date when a number changes.', 'नया कॉलम सभी ' + fmt(rawData.length) + ' पंक्तियों में भरेगा और कोई संख्या बदलने पर अपने-आप अपडेट रहेगा।')) + '</div>' +
+      '<div class="ch-acts"><button class="tb-btn primary" data-do="1">➕ ' + esc(T('Add column “' + b.name + '”', 'कॉलम “' + b.name + '” जोड़ें')) + '</button><button class="tb-btn" data-fx="1">✏ ' + T('Change the formula', 'सूत्र बदलें') + '</button></div>');
+    card.querySelector('[data-fx]').onclick = function () { STL.openFormulas(f.tpl ? { tpl: f.tpl.id, params: b.params } : { own: true, expr: b.expr }); };
+    card.querySelector('[data-do]').onclick = function () {
+      var acts = card.querySelector('.ch-acts');
+      try {
+        var out = FX.add({ name: b.name, expr: b.expr, live: true });
+        acts.innerHTML = '<span class="ch-ok">✔ ' + esc(T('Column “' + out.name + '” added (' + fmt(rawData.length) + ' rows)', 'कॉलम “' + out.name + '” जोड़ा (' + fmt(rawData.length) + ' पंक्तियाँ)')) + '</span><button class="tb-btn" data-undo="1">↶ ' + T('Undo', 'पूर्ववत') + '</button>' +
+          chip(T('Total of ' + out.name, out.name + ' का योग'), 'total ' + out.name);
+        acts.querySelector('[data-undo]').onclick = function () { FX.untrack(out.name); if (typeof undoAction === 'function') undoAction(); acts.innerHTML = '<span class="ch-say">↶ ' + T('Undone.', 'पूर्ववत किया।') + '</span>'; };
+        wire(card);
+      } catch (e) { acts.innerHTML = '<div class="big-err">' + esc(e.message) + '</div>'; }
+    };
+    scrollDown(); return Promise.resolve();
   }
   function byGroupQ(ctx, I) { var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== I.y; })[0]; return g ? (I.fn === 'sum' ? 'total ' : I.fn === 'median' ? 'median ' : 'average ') + ctx.H[I.y] + ' by ' + ctx.H[g.i] : ''; }
   function choicesHtml(I, q) {
@@ -462,7 +560,7 @@
     }
     var C2 = { H: ctx.H, R: ctx.R, cat: ctx.cat, view: AG.view() }, hi = isHi();
     if (plan.action.kind === 'unfilter') {                                                     // nothing to check: every row is shown again at once
-      var was = typeof filteredData !== 'undefined' && filteredData ? filteredData.length : null, o0 = AG.apply(plan, { H: headers, R: rawData, cat: ctx.cat }, { hits: [], rows: [], lets: [] });
+      var was = typeof filteredData !== 'undefined' && filteredData ? filteredData.length : null, o0 = AG.apply(plan, liveView(ctx.cat), { hits: [], rows: [], lets: [] });
       var cu = addCard(title, '<div class="ch-ok">✔ ' + esc(was === null ? T('All ' + fmt(rawData.length) + ' rows are already shown.', 'सभी ' + fmt(rawData.length) + ' पंक्तियाँ पहले से दिख रही हैं।') : T('Showing all ' + fmt(rawData.length) + ' rows again (the filter showed ' + fmt(was) + ').', 'सभी ' + fmt(rawData.length) + ' पंक्तियाँ फिर दिख रही हैं (फ़िल्टर में ' + fmt(was) + ' थीं)।')) + '</div>');
       wire(cu); C.lastAgent = null; return Promise.resolve(o0);
     }
@@ -495,7 +593,7 @@
       var acts = card.querySelector('.ch-acts');
       try {
         // the table may have changed since the preview: work it out again on what is there now
-        var C3 = { H: headers, R: rawData, cat: ctx.cat }, o2 = AG.order(), r2 = AG.evaluate(plan, C3, o2);
+        var C3 = liveView(ctx.cat), o2 = AG.order(), r2 = AG.evaluate(plan, C3, o2);
         if (kind === 'download') { AG.download(r2.hits, title); acts.innerHTML = '<span class="ch-say">⬇ ' + T('The Excel file is being made.', 'एक्सेल फ़ाइल बन रही है।') + '</span>'; return; }
         var out = AG.apply(plan, C3, r2);
         var what = { color: T(fmt(out.changed) + ' cells coloured', fmt(out.changed) + ' सेल रंगे गए'), bold: T(fmt(out.changed) + ' cells made bold', fmt(out.changed) + ' सेल मोटे किए'), clear: T(fmt(out.changed) + ' cell formats removed', fmt(out.changed) + ' सेल का रंग/bold हटाया'),

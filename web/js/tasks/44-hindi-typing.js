@@ -120,6 +120,7 @@
     [/\bhar\s+([^\s]+)\s+(ka|ki|ke|me|mein|par)\b/g, ' by $1 '], [/हर\s+([^\s]+)\s+(का|की|के|में|पर)/g, ' by $1 '],
     [/\b(mahine|mahina|maheene|mahino|mahinon)\s*(dar|wise|war|vaar)\s*(mahine|mahina)?\b|महीने\s*(दर|वार)\s*(महीने)?/g, ' monthly trend '],
     [/\b(saal|sal|varsh|baras)\s*(dar|wise|war|vaar)\s*(saal|sal)?\b|साल\s*(दर|वार)\s*(साल)?/g, ' trend over the years '],
+    [/\b(pratishat|pratisat|pratishath|percent)\b/g, ' percentage '], [/\b(anupat)\b/g, ' ratio '],
     [/\b(rujhan|trend|badhat|ghatat|samay ke saath|samay ke sath|time ke saath)\b|रुझान|समय के साथ/g, ' trend '],
     [/\b(asamanya|ajeeb|ajib|gadbad|galat value|galat entry|alag hatke)\b|असामान्य|गड़बड़/g, ' unusual values '],
     [/\b(purvanuman|poorvanuman|aage kya hoga|agle mahine|agle mahino|bhavishya)\b|पूर्वानुमान|आगे क्या होगा|अगले महीने/g, ' forecast '],
@@ -166,7 +167,17 @@
   var SAME = [['आयु', 'उम्र', 'उमर', 'वय'], ['तिथि', 'दिनांक', 'तारीख', 'तारीख़'], ['जिला', 'ज़िला', 'जनपद'], ['राशि', 'रकम', 'रक़म'], ['वेतन', 'तनख्वाह', 'तनख़्वाह', 'पगार'],
     ['स्थिति', 'हालत', 'स्टेटस'], ['पद', 'ओहदा'], ['विभाग', 'महकमा'], ['पुरुष', 'आदमी'], ['महिला', 'औरत', 'स्त्री']];
   var SAME_LAT = { umar: 'उम्र', umr: 'उम्र', umra: 'उम्र', aayu: 'आयु', ayu: 'आयु', aayuu: 'आयु', tarikh: 'तारीख', tareekh: 'तारीख', tarik: 'तारीख', dinank: 'दिनांक', tithi: 'तिथि', tithee: 'तिथि',
+    asweekrit: 'अस्वीकृत', asvikrit: 'अस्वीकृत', aswikrit: 'अस्वीकृत', asweekrut: 'अस्वीकृत', asvikrut: 'अस्वीकृत', asvikar: 'अस्वीकार', aswikar: 'अस्वीकार', nirast: 'निरस्त', nirasth: 'निरस्त', kharij: 'खारिज', khaarij: 'खारिज',
+    sweekrit: 'स्वीकृत', svikrit: 'स्वीकृत', swikrit: 'स्वीकृत', sweekrut: 'स्वीकृत', manjoor: 'मंजूर', manjur: 'मंजूर', lambit: 'लंबित', nistarit: 'निस्तारित', purush: 'पुरुष', mahila: 'महिला', mahilaon: 'महिला',
     rakam: 'रकम', raqam: 'रकम', tankhwah: 'तनख्वाह', tankha: 'तनख्वाह', pagar: 'पगार', vetan: 'वेतन', vetn: 'वेतन', halat: 'हालत', status: 'स्टेटस', janpad: 'जनपद', aadmi: 'आदमी', aurat: 'औरत' };
+  // English office words asked about a Hindi file ("average basic salary by department")
+  var EN_HI = { department: 'विभाग', dept: 'विभाग', departments: 'विभाग', district: 'जिला', districts: 'जिला', post: 'पद', designation: 'पद', salary: 'वेतन', pay: 'वेतन', basic: 'मूल', name: 'नाम',
+    employee: 'कर्मचारी', employees: 'कर्मचारी', staff: 'कर्मचारी', date: 'तिथि', appointment: 'नियुक्ति', joining: 'नियुक्ति', leave: 'अवकाश', leaves: 'अवकाश', days: 'दिवस', scheme: 'योजना', schemes: 'योजना',
+    status: 'स्थिति', amount: 'राशि', age: 'आयु', gender: 'लिंग', block: 'ब्लॉक', village: 'गाँव', villages: 'गाँव', application: 'आवेदन', applications: 'आवेदन', applicant: 'आवेदक', applicants: 'आवेदक',
+    category: 'श्रेणी', caste: 'जाति', allowance: 'भत्ता', dearness: 'महंगाई', tehsil: 'तहसील', office: 'कार्यालय', officer: 'अधिकारी', remarks: 'टिप्पणी', remark: 'टिप्पणी', sanctioned: 'स्वीकृत', approved: 'स्वीकृत',
+    rejected: 'निरस्त', pending: 'लंबित', male: 'पुरुष', female: 'महिला', budget: 'बजट', expenditure: 'व्यय', expense: 'व्यय', income: 'आय', code: 'कोड', marks: 'अंक', student: 'छात्र', students: 'छात्र', school: 'विद्यालय', class: 'कक्षा', farmer: 'किसान', farmers: 'किसान' };
+  H.enHi = EN_HI;
+  function partIn(word, dict) { var w = null; Object.keys(dict.words).some(function (x) { if (x.indexOf(word) === 0 && x.length <= word.length + 3) { w = x; return true; } return false; }); return w; }   // कर्मचारी → कर्मचारियों
   function sameIn(word, dict) {
     if (dict.words[word]) return word;
     for (var i = 0; i < SAME.length; i++) if (SAME[i].indexOf(word) >= 0) for (var j = 0; j < SAME[i].length; j++) if (dict.words[SAME[i][j]]) return SAME[i][j];
@@ -175,9 +186,14 @@
   // the word of the open file that a word in English letters stands for, or null
   H.fileWord = function (w, dict) {
     if (!dict || !dict.size) return null;
-    var main = H.toDeva(w), alt = H.toDeva(w, true), hit = sameIn(main, dict) || sameIn(alt, dict);
+    var hit = EN_HI[w] ? sameIn(EN_HI[w], dict) || partIn(EN_HI[w], dict) : null;
+    if (hit) return hit;
+    if (EN_HI[w]) return null;                                                    // an English word whose Hindi the file does not use: left as it is
+    var main = H.toDeva(w), alt = H.toDeva(w, true); hit = sameIn(main, dict) || sameIn(alt, dict);
     if (hit) return hit;
     if (SAME_LAT[w] && (hit = sameIn(SAME_LAT[w], dict))) return hit;
+    if (SAME_LAT[w] && /[ऀ-ॿ]/.test(SAME_LAT[w]) && /^(a|as|asw|asv|nir|khar|manj)/.test(w) && !dict.words[SAME_LAT[w]]) return SAME_LAT[w];   // a known office word the file does not have: its Hindi spelling (the parser maps अस्वीकृत to निरस्त)
+    if (/^[aeiou]/.test(w)) { var k0 = H.key(w), l0 = k0.length >= 2 ? dict.byKey[k0] : null; if (l0 && l0.every(function (x) { return !/^[अआइईउऊएऐओऔ]/.test(x); })) return null; }   // asweekrit is not स्वीकृत: a word that starts with a vowel needs one that does
     var k = H.key(w), list = k.length >= 2 ? dict.byKey[k] : null;
     if (!list || !list.length) return null;
     var endC = !/[aeiou]$/.test(w), tail = function (a) { return endC === /[\u093E-\u094C]$/.test(a) ? 0.5 : 0; };   // sweekrit = स्वीकृत, not स्वीकृति

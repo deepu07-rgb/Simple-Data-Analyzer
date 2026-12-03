@@ -338,6 +338,7 @@
 
   // 8. Krutidev / Devlys -> Unicode
   function krutiColumns(grid) {
+    if (STL.legacy && STL.legacy.columns) return STL.legacy.columns(grid[0] || [], grid.slice(1));     // the same detector the chat uses
     var g = grid, w = width(g), cols = [];
     for (var c = 0; c < w; c++) {
       var nonEmpty = 0, sig = 0;

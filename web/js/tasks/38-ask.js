@@ -82,6 +82,7 @@
     return out;
   }
 
+  A.synHits = function (cols, q, have) { return synHits(cols, q, have || []); };
   // “STATUS 5”, “gender M”, “ID 5001711”: a short code or a number written right after the column's own name is that column's value
   var FILL = { is: 1, are: 1, was: 1, were: 1, of: 1, equal: 1, equals: 1, to: 1, as: 1, being: 1, has: 1, have: 1, with: 1, code: 1, value: 1, the: 1, a: 1, an: 1, at: 1, in: 1, for: 1, 'है': 1, 'हैं': 1 };
   function adjacentHits(cols, q) {
@@ -121,11 +122,13 @@
     agg: /\b(average|mean|typical|total|sum|median|avg)\b|औसत|कुल|योग|माध्यिका/i,
     distinct: /\b(different|distinct|unique|separate)\b|अलग/i,
     count: /\bhow many\b|\bnumber of\b|\bcount\b|\b(share|percentage|percent|proportion|fraction|%)\s+of\s+(the\s+)?(rows|records|entries|people|persons|cases|applicants|customers|students|employees|accounts|months)\b|कितने|कितनी|गिनती/i,
-    trend: /\btrend|over time|monthly|per month|by month|\bmonth by\b|each month|every month|month\s*-?\s*wise|over the years|timeline|रुझान|समय के साथ|ट्रेंड|महीने के अनुसार|महीनेवार|माहवार|मासिक|हर महीने|हर माह|प्रति माह/i,
+    trend: /\btrend|over time|monthly|per month|by month|\bmonth by\b|each month|every month|month\s*-?\s*wise|over the years|timeline|रुझान|समय के साथ|ट्रेंड|महीने के अनुसार|महीनेवार|महीने वार|माहवार|माह वार|मासिक|हर महीने|हर माह|प्रति माह/i,
+    // year / quarter steps: a trend only when the file has real dates and no column called "Year of study"
+    years: /\byearly\b|\bannual(ly)?\b|per year|by year|each year|every year|year\s*-?\s*wise|quarterly|by quarter|quarter\s*-?\s*wise|financial year wise|\bfy\s*-?\s*wise|वर्षवार|वर्ष वार|सालवार|साल वार|वार्षिक|हर साल|हर वर्ष|प्रति वर्ष|वर्ष के अनुसार|साल के अनुसार|तिमाही/i,
     dist: /\bspread\b|\bdistribution\b|\bhistogram\b|how are .* distributed|वितरण|फैलाव/i,
     corr: /\bcorrelat|\brelationship\b|\brelated\b|\bgo together\b|\bconnected\b|\blink between\b|सहसंबंध|संबंध/i,
     change: /\b(improv(e|ed|es|ement)?|gain(s|ed)?|grew|grow|progress|how much .*chang|what chang|chang(e|ed) in|before and after)\b|पहले और बाद|सुधार|बदलाव/i,
-    by: /\b(by|per|for each|in each|across|wise)\b|-wise|\bवार\b|के अनुसार|हर/i
+    by: /\b(by|per|for each|in each|across|wise)\b|-wise|(?<!परि)वार(?=\s|$|[?।])|के अनुसार|अनुसार|के हिसाब से|हर|प्रत्येक/i
   };
   // words that name the rows themselves: “how many patients” counts rows even when a column is called Patient_Type
   var ROWNOUN = /^(row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case)\w*$/;
@@ -134,7 +137,7 @@
   function sayList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
 
   A.parse = function (question, headers, rows, cat) {
-    var q = s(question).trim(), hi = /[ऀ-ॿ]/.test(q); cat = cat || A.catalog(headers, rows);
+    var q = s(question).trim().replace(/([ऀ-ॿ]{2,})वार(?=[\s?।]|$)/g, function (m0, a) { return a === 'परि' ? m0 : a + ' वार'; }), hi = /[ऀ-ॿ]/.test(q); cat = cat || A.catalog(headers, rows);   // जिलेवार = जिले वार
     if (/कितन[ाीे]/.test(q) && RX.agg.test(q) && !/गिनती|how many|\bcount\b|number of/i.test(q)) q = q.replace(/कितन[ाीे]/g, ' ').replace(/\s+/g, ' ').trim();
     var qw = A.words(q).map(stem).filter(function (w) { return !STOP[w] || KEEP[w]; });
     var res = { q: q, intent: null, conf: 0, cols: [], alt: [], hi: hi };
@@ -143,6 +146,9 @@
     var named = cat.map(function (c) { var n = nameScore(c, qw, cat.df || {}, Math.max(2, Math.round(cat.length * 0.2))); return { c: c, sc: n.sc, pos: n.pos, cover: n.cover, toks: n.toks }; }).filter(function (x) { return x.sc >= 0.5; });
     // when one matched column's words contain another's ("Study Hours" / "Hours"), the longer, fuller match wins
     named = named.filter(function (x) { return !named.some(function (y) { return y !== x && y.sc >= x.sc && y.c.words.length > x.c.words.length && x.c.words.every(function (w) { return y.c.words.indexOf(w) >= 0; }) && y.pos <= x.pos + 3; }); });
+    // "number of employees by district": "employees" means the rows, not the column “कर्मचारी_का_नाम” / “Employee_ID”
+    var isRowNoun = function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); };
+    named = named.filter(function (x) { return !(x.toks && x.toks.length && x.toks.every(function (k) { return isRowNoun(qw[k] || ''); }) && /(^|[_\s])(नाम|name|कोड|code|id|संख्या|number|no|क्रमांक)($|[_\s])/i.test(x.c.name)); });
     named.sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; });
     var hasPair = STL.derive ? STL.derive.pairs(headers, STL.charts.profile(headers, rows, rows.slice(0, 3000).map(function (_, i) { return i; }))) : [], alts = [];
     // "GPA" matches both Pre_ and Post_: unless the question says pre / before, the end of the pair is meant
@@ -261,13 +267,17 @@
       if (fy) return done({ intent: 'ask_f', y: fy.i, conf: 0.4, say: 'What do you want to compare “' + fy.name + '” across?' });
     }
     // ---- trend
-    if (RX.trend.test(q)) {
+    if (RX.trend.test(q) || (RX.years.test(q) && cat.some(function (c) { return c.date; }) && !named.some(function (x) { return x.cover >= 0.99 && !x.c.date && /year|वर्ष|साल|session|सत्र/i.test(x.c.name); }) && !(/\b(in|of)\s+each\s+year\b/i.test(q) && cat.some(function (c) { return !c.date && /^(year|वर्ष|साल)/i.test(c.name); })))) {
       var dc = cols.filter(function (c) { return c.date; })[0] || cat.filter(function (c) { return c.date; })[0] || cat.filter(function (c) { return /(^|[_ ])(year|month|date|week|day|period|season|quarter|time)s?($|[_ ])/i.test(c.name); })[0];
-      var ym = meas.filter(function (c) { return c !== dc; })[0] || null, tg = (byCol && byCol !== dc && grpOk(byCol) ? byCol : null) || cols.filter(function (c) { return c !== dc && grpOk(c) && !c.numeric && c !== ym; })[0] || null;
-      if (tg && valOf(tg)) tg = null;
+      // "वर्ष वार": the time word does not name “सेवा_वर्ष”
+      var timeOnly = named.filter(function (x) { return x.toks && x.toks.length && x.toks.every(function (k) { return /^(year|yearly|month|monthly|quarter|वर्ष|साल|माह|महीन|मासिक|वार्षिक|तिमाही)/i.test(qw[k] || ''); }); }).map(function (x) { return x.c; });
+      var ym = meas.filter(function (c) { return c !== dc && timeOnly.indexOf(c) < 0; })[0] || null, tg = (byCol && byCol !== dc && grpOk(byCol) ? byCol : null) || cols.filter(function (c) { return c !== dc && grpOk(c) && !c.numeric && c !== ym; })[0] || null;
+      if (tg && (valOf(tg) || timeOnly.indexOf(tg) >= 0)) tg = null;
       var tfn = ym ? (fn0 || STL.charts.fnFor(ym.p)) : 'count';
-      if (dc) return done({ intent: 'trend', x: dc.i, y: ym ? ym.i : -1, fn: tfn, g: tg ? tg.i : undefined, conds: vcols.filter(function (v) { return !tg || v.col !== tg.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8,
-        say: 'You want to see how ' + (ym ? 'the ' + ({ sum: 'total', avg: 'average', median: 'median' }[tfn] || '') + ' “' + ym.name + '”' : 'the number of rows') + ' moves over “' + dc.name + '”' + (tg ? ', one line for each “' + tg.name + '”' : '') + (vcols.length ? ', only where ' + condSay(vcols) : '') + '.' });
+      // "year wise", "वर्ष वार", "वित्तीय वर्ष वार", "quarterly": the step of time
+      var grain = /financial year|वित्तीय वर्ष|\bfy\b/i.test(q) ? 'fy' : /quarter|तिमाही/i.test(q) ? 'quarter' : /\byear|annual|वर्ष|साल|वार्षिक/i.test(q) && !/month|महीन|माह|मासिक/i.test(q) ? 'year' : undefined;
+      if (dc) return done({ intent: 'trend', grain: grain, x: dc.i, y: ym ? ym.i : -1, fn: tfn, g: tg ? tg.i : undefined, conds: vcols.filter(function (v) { return !tg || v.col !== tg.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8,
+        say: 'You want to see how ' + (ym ? 'the ' + ({ sum: 'total', avg: 'average', median: 'median' }[tfn] || '') + ' “' + ym.name + '”' : 'the number of rows') + ' moves over “' + dc.name + '”' + (grain ? ' (' + { year: 'year by year', fy: 'financial year by financial year', quarter: 'quarter by quarter' }[grain] + ')' : '') + (tg ? ', one line for each “' + tg.name + '”' : '') + (vcols.length ? ', only where ' + condSay(vcols) : '') + '.' });
     }
     // ---- relationship between two numbers
     if (RX.corr.test(q) && nums.length >= 2) return done({ intent: 'corr', x: nums[0].i, y: nums[1].i, conf: 0.8, say: 'You want to see whether “' + nums[0].name + '” and “' + nums[1].name + '” go together.' });
@@ -321,14 +331,20 @@
       var m = meas[0] || nums.filter(function (c) { return !c.cat; })[0] || nums[0] || null, g = (byCol && byCol !== m && (byCol.cat || gcols.indexOf(byCol) >= 0) ? byCol : null) || cats.filter(function (c) { return c !== m && !valOf(c); })[0] || gcols.filter(function (c) { return c !== m; })[0] || null;
       var oc = cats.filter(function (c) { return !c.numeric && c.vals && c.vals.some(function (v) { return BAD.test(v); }); })[0];
       if (!m && oc && g0(oc)) { var ov = pickValue(oc, valOf(oc)); return done({ intent: isTop ? 'top' : 'agg_by', y: oc.i, yCat: { col: oc.i, value: ov }, x: g0(oc).i, fn: 'pct', sort: /\b(lowest|smallest|least|minimum)\b/i.test(q) ? 'asc' : 'desc', conf: 0.75, say: 'You want to see how often “' + oc.name + '” is “' + ov + '” for each “' + g0(oc).name + '”.' }); }
-      if (!m && g && (topN || RX.count.test(q) || ROWNOUN.test(qw[qw.length - 1] || ''))) return done({ intent: 'top', x: g.i, y: -1, fn: 'count', sort: lowQ ? 'asc' : 'desc', conf: 0.75, say: 'You want the ' + (topN ? topN + ' ' : '') + '“' + g.name + '” with the ' + (lowQ ? 'fewest' : 'most') + ' rows' + (vcols.filter(function (v) { return v.col !== g.i; }).length ? ', only where ' + condSay(vcols.filter(function (v) { return v.col !== g.i; })) : '') + '.' });
+      // "कुल कितने कर्मचारी हैं": the row noun is not a column to group by ("कर्मचारी_का_नाम")
+      if (!m && !isTop && !topN && !RX.by.test(q) && !byCol && qw.some(function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|पंक्ति|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); })) return done({ intent: 'count', conds: vcols.map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8, say: vcols.length ? 'You want to count the rows where ' + condSay(vcols) + '.' : 'You want to count the rows.' });
+      if (!m && g && (topN || RX.count.test(q) || qw.some(function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|पंक्ति|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); }))) return done({ intent: 'top', x: g.i, y: -1, fn: 'count', sort: lowQ ? 'asc' : 'desc', conf: 0.75, say: 'You want the ' + (topN ? topN + ' ' : '') + '“' + g.name + '” with the ' + (lowQ ? 'fewest' : 'most') + ' rows' + (vcols.filter(function (v) { return v.col !== g.i; }).length ? ', only where ' + condSay(vcols.filter(function (v) { return v.col !== g.i; })) : '') + '.' });
+      var rowsAsked = qw.some(function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|पंक्ति|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); });
+      if (!m && !isTop && rowsAsked) return done({ intent: 'count', conds: vcols.map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8, say: vcols.length ? 'You want to count the rows where ' + condSay(vcols) + '.' : 'You want to count the rows.' });   // "कुल कितने आवेदन हैं", "total applications"
       if (!m) { var anyM = cat.filter(function (c) { return c.measure; }); return done({ intent: 'ask_y', conf: 0.3, say: 'Which number do you mean?', choices: anyM.slice(0, 6).map(function (c) { return c.name; }) }); }
-      if (g && (RX.by.test(q) || isTop)) { var low = /\b(lowest|smallest|least|worst|minimum|bottom)\b|सबसे कम|न्यूनतम/i.test(q); return done({ intent: isTop ? 'top' : 'agg_by', y: m.i, x: g.i, fn: m.p && STL.charts.avgy(m.p) ? 'avg' : (isAgg ? fn : STL.charts.fnFor(m.p)), sort: low ? 'asc' : 'desc', conf: 0.85, say: (isTop ? (low ? 'You want to see which “' + g.name + '” has the lowest ' : 'You want to see which “' + g.name + '” has the highest ') : 'You want the ' + (fn === 'sum' ? 'total ' : (fn === 'median' ? 'median ' : 'average ')) + 'of ') + '“' + m.name + '”' + (isTop ? '.' : ' for each “' + g.name + '”.') }); }
+      if (g && (RX.by.test(q) || isTop)) { var low = /\b(lowest|smallest|least|worst|minimum|bottom)\b|सबसे कम|न्यूनतम/i.test(q), fnG = m.p && STL.charts.avgy(m.p) ? 'avg' : (isAgg ? fn : STL.charts.fnFor(m.p)); return done({ intent: isTop ? 'top' : 'agg_by', y: m.i, x: g.i, fn: fnG, sort: low ? 'asc' : 'desc', conf: 0.85, say: (isTop ? (low ? 'You want to see which “' + g.name + '” has the lowest ' : 'You want to see which “' + g.name + '” has the highest ') : 'You want the ' + (fnG === 'sum' ? 'total ' : (fnG === 'median' ? 'median ' : 'average ')) + 'of ') + '“' + m.name + '”' + (isTop ? '.' : ' for each “' + g.name + '”.') }); }
       return done({ intent: 'agg', y: m.i, fn: isAgg ? fn : 'avg', conds: vcols.filter(function (v) { return v.col !== m.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.85, say: 'You want the ' + (fn === 'sum' ? 'total' : (fn === 'median' ? 'median' : 'average')) + ' of “' + m.name + '”' + (vcols.length ? ' for the rows where ' + vcols.map(function (v) { return '“' + headers[v.col] + '” = “' + v.value + '”'; }).join(' and ') : '') + '.' });
     }
     // ---- only column names, no verb: best guess = how it differs by group
     if (cols.length === 1 && cols[0].measure) return done({ intent: 'dist', x: cols[0].i, conf: 0.5, say: 'I think you want to see “' + cols[0].name + '”.' });
     if (cols.length >= 2) { var mm = meas[0], gg = cols.filter(function (c) { return c !== mm && c.cat; })[0]; if (mm && gg) return done({ intent: 'agg_by', y: mm.i, x: gg.i, fn: STL.charts.fnFor(mm.p), sort: 'desc', conf: 0.5, say: 'I think you want “' + mm.name + '” for each “' + gg.name + '”.' }); }
+    // "जोधपुर में स्वीकृत आवेदन", "approved applications in jodhpur": values of the file and a word for the rows = how many
+    if (vcols.length && !meas.length && qw.some(function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); })) return done({ intent: 'count', conds: vcols.map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8, say: 'You want to count the rows where ' + condSay(vcols) + '.' });
     return done({ intent: 'none', conf: 0, say: 'I could not match your words to this file.' });
   };
 
