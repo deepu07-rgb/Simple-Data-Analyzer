@@ -6,7 +6,7 @@ which column, for which values). Its output is constrained to that JSON shape, a
 names are constrained to the real ones; values are checked here against the values the app
 sent. The app then calculates the answer itself, exactly as for a question the rules understood.
 
-The model is a quantized GGUF file (Q4_K_M, about 2 GB) run on the CPU with llama-cpp-python,
+The model is a quantized GGUF file (Q4_K_M, about 2.5 GB; recommended: Qwen3-4B-Instruct-2507) run on the CPU with llama-cpp-python,
 so it fits a computer with 8 GB of RAM. Put the file in <STELLURA_HOME>/models/ or
 <app folder>/models/, or point STELLURA_MODEL at it. Without it, everything else still works.
 """
@@ -24,7 +24,7 @@ bp = Blueprint("ai", __name__)
 
 INTENTS = ["agg", "count", "distinct", "count_by", "agg_by", "top", "trend", "corr", "dist", "none"]
 FNS = ["sum", "avg", "median"]
-PREFER = ("llama32", "llama-3.2", "qwen25", "qwen2.5")
+PREFER = ("qwen3-4b", "qwen3", "gemma-3-4b", "gemma3-4b", "gemma", "granite", "llama32", "llama-3.2", "qwen25", "qwen2.5")
 
 _lock = threading.Lock()
 _state = {"llm": None, "path": None, "error": None, "load_s": None}
