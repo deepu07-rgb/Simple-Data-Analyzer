@@ -538,6 +538,8 @@ function findReplace() {
       const v = String(row[ci] == null ? '' : row[ci]);
       const _mc = document.getElementById('findCase') && document.getElementById('findCase').checked;
       const _re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), _mc ? 'g' : 'gi');
+      const _lg = (window.STL && STL.cellType) ? STL.cellType.replaceCell(ci, v, find, replace, _mc) : undefined;   // old-font Hindi columns
+      if (_lg !== undefined) { if (_lg !== null) { row[ci] = _lg; count++; } return; }
       if (_re.test(v)) {
         row[ci] = v.replace(_re, () => replace);
         count++;

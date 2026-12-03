@@ -110,13 +110,15 @@
     // ...but money is money even when it takes few values: fixed pension amounts (1000, 1500), fees, salary steps
     var moneyName = /amount|amt\b|salary|wage|pay\b|pension|price|cost|fee|fees|fine|rs\b|inr|₹|value|budget|grant|income|expense|spend|revenue|sales|turnover|total|sum|राशि|वेतन|रकम|शुल्क|मूल्य|कीमत|भुगतान|भत्ता|पेंशन|बजट|आय|व्यय|खर्च|jkf'k|osru|Hkqxrku/i.test(s(header));
     var lowInt = numeric && allInt && nd2 <= 12 && nn >= 20 && !coord && !(moneyName && max >= 100);
+    // a column of calendar years (Crop_Year 1997-2015) is a time axis: never added up or averaged
+    var year = numeric && allInt && min >= 1800 && max <= 2200 && max - min <= 80 && nd2 <= 80 && nn >= 20 && !moneyName;
     // "North Indian, Chinese": a text column whose comma-separated items repeat a lot is a LIST of tags, not one value
     var list = !numeric && nn > 0 && listy / nn >= 0.25 && itemTotal > 0 && itemDistinct / itemTotal < 0.25 && itemDistinct <= 400;
     // a share between 0 and 1 (danceability 0.76): to be averaged, never added up. A number with a few huge values (streams): best looked at on a log scale.
     var unit = numeric && !allInt && min >= 0 && max <= 1 && nd2 > 10, heavy = false, flag = false, flagKeys = null;
     if (numeric && min >= 0 && xs.length > 200 && nd2 > 30) { xs.sort(function (a, b) { return a - b; }); var m50 = xs[xs.length >> 1], m99 = xs[Math.floor(xs.length * 0.99)]; heavy = m50 > 0 && m99 / m50 > 15 && xs[xs.length - 1] / m50 > 50; }
     if (nn >= 20 && nd2 === 2) { flagKeys = Object.keys(distinct); flag = true; }
-    return { index: c, name: s(header), filled: nn, unit: unit, heavy: heavy, flag: flag, flagKeys: flagKeys, fill: n ? nn / n : 0, numeric: numeric, date: nn > 0 && nd / nn >= 0.8, distinct: nd2, min: min, max: max, code: code / Math.max(nn, 1) > 0.3 || (numeric && NAME_CODE.test(s(header)) && allInt), serial: serial, unique: unique,
+    return { index: c, name: s(header), filled: nn, unit: unit, heavy: heavy, flag: flag, flagKeys: flagKeys, fill: n ? nn / n : 0, numeric: numeric, date: nn > 0 && nd / nn >= 0.8, distinct: nd2, min: min, max: max, code: code / Math.max(nn, 1) > 0.3 || (numeric && NAME_CODE.test(s(header)) && allInt), serial: serial, year: year, unique: unique,
              zeros: zeros, zeroPct: np ? zeros / np : 0, commaPct: nn ? listy / nn : 0, allInt: allInt, coord: coord, idLike: idLike, lowInt: lowInt, list: list, items: itemDistinct, score: NAME_SCORE.test(s(header)), tidx: numeric && NAME_TIMEIDX.test(s(header)), nonNum: nn - np, badEx: badEx };
   }
   CH.profile = function (headers, rows, idx, noRoles) {
@@ -200,6 +202,7 @@
       case 'quarter': return y + '-Q' + Math.ceil(m / 3);
       case 'month': return y + '-' + p2(m);
       case 'weekday': return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()];
+      case 'hour': return p2(d.getUTCHours()) + ':00';
       default: return y + '-' + p2(m) + '-' + p2(dd);
     }
   }
@@ -789,7 +792,7 @@
     return np <= Math.max(a.distinct, b.distinct) * 1.05;
   }
   // which columns are real measures (not IDs, codes, coordinates or short whole-number labels), best first, and how to combine them
-  CH.isMeasure = function (p) { return p.numeric && !p.tidx && !p.serial && !p.code && !p.unique && !p.coord && !p.idLike && !p.lowInt; };
+  CH.isMeasure = function (p) { return p.numeric && !p.year && !p.tidx && !p.serial && !p.code && !p.unique && !p.coord && !p.idLike && !p.lowInt; };
   // engineered figures (a ratio of two columns, an "adjusted" copy of another number) are rarely the headline
   // what a business wants to know (revenue, profit, cups sold) comes before a price or a cost, and a rating-like index never gets the amount bonus
   var NAME_OUTCOME = /revenue|sales|profit|margin|income|cups|volume|turnover|streams|plays|views|downloads|listens|clicks|likes|shares|orders|visits|installs|कमाई|बिक्री|मुनाफ़ा/i;

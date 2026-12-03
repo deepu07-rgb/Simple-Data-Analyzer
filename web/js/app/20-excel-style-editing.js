@@ -12,6 +12,7 @@
     for (let ri = b.minRi; ri <= b.maxRi; ri++) { const cells = []; for (let ci = b.minCi; ci <= b.maxCi; ci++) { const v = rawData[ri] && rawData[ri][ci]; cells.push(String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ')); } lines.push(cells.join('\t')); }
     return lines.join('\n');
   }
+  function fitPaste(ci, v) { return window.STL && STL.cellType ? STL.cellType.fit(ci, v) : v; }   // old-font Hindi columns keep their own writing
   function clearSelection() { const b = getSelectionBounds(); pushUndo(); for (let ri = b.minRi; ri <= b.maxRi; ri++) for (let ci = b.minCi; ci <= b.maxCi; ci++) { rawData[ri][ci] = ''; if (typeof cellFormulaMeta !== 'undefined') delete cellFormulaMeta[ri + ':' + ci]; } renderTable(); if (typeof autoSave === 'function') autoSave(); }
   document.addEventListener('copy', function (e) {
     if (typing() || !haveSel() || (window.getSelection && String(window.getSelection()).length > 0 && !document.getElementById('table-wrap').contains(window.getSelection().anchorNode))) return;
@@ -27,15 +28,29 @@
     const grid = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(function (l) { return l.split('\t'); });
     const b = getSelectionBounds(); pushUndo();
     if (grid.length === 1 && grid[0].length === 1) {                      // one value pasted over a block fills the block (as Excel)
-      for (let ri = b.minRi; ri <= b.maxRi; ri++) for (let ci = b.minCi; ci <= b.maxCi; ci++) rawData[ri][ci] = grid[0][0].trim();
+      for (let ri = b.minRi; ri <= b.maxRi; ri++) for (let ci = b.minCi; ci <= b.maxCi; ci++) rawData[ri][ci] = fitPaste(ci, grid[0][0].trim());
     } else {
       grid.forEach(function (line, k) {
         const ri = b.minRi + k; while (ri >= rawData.length) rawData.push(new Array(headers.length).fill(''));
-        line.forEach(function (v, j) { const ci = b.minCi + j; if (ci < headers.length) rawData[ri][ci] = v; });
+        line.forEach(function (v, j) { const ci = b.minCi + j; if (ci < headers.length) rawData[ri][ci] = fitPaste(ci, v); });
       });
     }
     filteredData = null; showTable(); if (typeof autoSave === 'function') autoSave(); if (typeof toast === 'function') toast('Pasted', 'success');
   });
+  // Ctrl+D fills the selected block downwards from its first row, Ctrl+R to the right from its first column (as Excel); a single cell is left to the other shortcuts
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || typing() || !haveSel()) return;
+    const k = e.key.toLowerCase(); if (k !== 'd' && k !== 'r') return;
+    const b = getSelectionBounds(); if (!b) return;
+    const down = k === 'd'; if (down ? b.maxRi <= b.minRi : b.maxCi <= b.minCi) return;
+    e.preventDefault(); e.stopImmediatePropagation(); pushUndo();
+    for (let ri = b.minRi; ri <= b.maxRi; ri++) for (let ci = b.minCi; ci <= b.maxCi; ci++) {
+      if (down ? ri === b.minRi : ci === b.minCi) continue;
+      rawData[ri][ci] = down ? rawData[b.minRi][ci] : rawData[ri][b.minCi];
+      if (typeof cellFormulaMeta !== 'undefined') delete cellFormulaMeta[ri + ':' + ci];
+    }
+    filteredData = null; showTable(); if (typeof autoSave === 'function') autoSave(); if (typeof toast === 'function') toast(down ? 'Filled down' : 'Filled right', 'success');
+  }, true);
   document.addEventListener('keydown', function (e) {
     if (typing() || !haveSel() || e.ctrlKey || e.metaKey || e.altKey) return;
     const a = document.activeElement; if (a && a !== document.body && a.tagName !== 'TD' && !(document.getElementById('table-wrap') && document.getElementById('table-wrap').contains(a))) return;

@@ -94,6 +94,7 @@
     return res.replace(/ाॉ/g, 'ॉ').replace(/्ि/g, 'ि').replace(/ाे/g, 'ो').replace(/ाै/g, 'ौ').replace(/अा/g, 'आ').replace(/आे/g, 'ओ').replace(/आै/g, 'औ').replace(/एे/g, 'ऐ').replace(/ंं/g, 'ं');
   }
 
+  var PUNCT = { '(': '¼', ')': '½', '{': '¿', '}': 'À', '/': '@', '-': '&', ',': ']', '?': '\\', '=': '¾', '“': 'Þ', '”': 'ß', '‘': '^', '’': '*' };
   function fromUnicode(str) {
     if (str == null) return str;
     var s = String(str);
@@ -103,7 +104,12 @@
     s = s.replace(new RegExp('((?:' + CONS + '़?्)*' + CONS + '़?)ि', 'g'), F + '$1');
     // reph: र् + cluster (+ vowel signs) -> cluster + signs + Z
     s = s.replace(new RegExp('र्(' + F + '?(?:' + CONS + '़?्)*' + CONS + '़?[ा-ौंँः]*)', 'g'), '$1' + R);
+    // punctuation has its own keys in Kruti Dev ( ) / - , ? = { } and quotes; hide them while the letters are rewritten (the letters use ( ) / , = themselves)
+    var held = [];
+    s = s.replace(/[(){}\/\-,?=“”‘’"]/g, function (c) { held.push(c); return '\uE100'; });
     for (var i = 0; i < REV.length; i++) if (s.indexOf(REV[i][0]) >= 0) s = s.split(REV[i][0]).join(REV[i][1]);
+    var q = 0, k = 0;
+    s = s.replace(/\uE100/g, function () { var c = held[k++]; return c === '"' ? (q++ % 2 ? 'ß' : 'Þ') : PUNCT[c]; });
     return s.replace(new RegExp(F, 'g'), 'f').replace(new RegExp(R, 'g'), 'Z');
   }
 

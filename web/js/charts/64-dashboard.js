@@ -13,24 +13,46 @@
   function isBig() { return !!(window.BIG && BIG.active && BIG.ds); }
   function today() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 
-  var DEF = { title: '', sub: '', cols: 2, kpi: true };
+  var DEF = { title: '', sub: '', cols: 2, kpi: true, filters: [], tiles: [], findings: [] };
   var B = STL.board = STL.board || { pins: null };
-  function loadDash() { if (B.dash) return; try { B.dash = Object.assign({}, DEF, JSON.parse(localStorage.getItem('stellura_dash') || '{}')); } catch (e) { B.dash = Object.assign({}, DEF); } }
+  function loadDash() { if (B.dash) return; try { B.dash = Object.assign({}, DEF, JSON.parse(localStorage.getItem('stellura_dash') || '{}')); } catch (e) { B.dash = Object.assign({}, DEF); } if (!Array.isArray(B.dash.filters)) B.dash.filters = []; if (!Array.isArray(B.dash.tiles)) B.dash.tiles = []; if (!Array.isArray(B.dash.findings)) B.dash.findings = []; }
   function saveDash() { try { localStorage.setItem('stellura_dash', JSON.stringify(B.dash)); } catch (e) {} }
   function pins() { STL.boardLoad(); return B.pins; }
   function savePins() { STL.boardSave(); }
 
   // the board travels with a saved project
   STL.boardState = function () { STL.boardLoad(); loadDash(); return { pins: B.pins, dash: B.dash }; };
-  STL.boardRestore = function (s) { if (!s) return; B.pins = Array.isArray(s.pins) ? s.pins : []; B.dash = Object.assign({}, DEF, s.dash || {}); STL.boardSave(); saveDash(); };
+  STL.boardRestore = function (s) { if (!s) return; B.pins = Array.isArray(s.pins) ? s.pins : []; B.dash = Object.assign({}, DEF, s.dash || {}); if (!Array.isArray(B.dash.filters)) B.dash.filters = []; if (!Array.isArray(B.dash.tiles)) B.dash.tiles = []; if (!Array.isArray(B.dash.findings)) B.dash.findings = []; STL.boardSave(); saveDash(); };
+
+  // ---------------------------------------------------------------- dashboard filters: one click on a bar (or a sentence in the chat) narrows every chart and the headline numbers
+  function dFilters() { loadDash(); return B.dash.filters; }
+  var CROSS = ['bar', 'column', 'pie', 'donut', 'treemap', 'stackedColumn', 'percentColumn'];
+  function canCross(p) { var s = p.spec || {}; return CROSS.indexOf(p.type) >= 0 && s.x >= 0 && !s.time && !s.bands; }
+  function ownX(pin) { return pin && pin.spec && pin.spec.x >= 0 ? pin.spec.x : -1; }
+  function bigFiltersFor(pin) { return dFilters().filter(function (f) { return f.col !== ownX(pin); }).map(function (f) { return { col: f.col, op: 'iin', value: f.values }; }); }   // a chart grouped by the filtered column keeps showing all its groups
+  function rowOk(r, c) {
+    var v = String(r[c.col] == null ? '' : r[c.col]);
+    if (c.op === 'eqcol') { var a = CH.num(r[c.col]), b = CH.num(r[c.col2]); return a !== null && b !== null && a === b; }
+    if (c.op === 'iin') { var t = v.trim().toLowerCase(); return c.values.some(function (x) { return String(x).trim().toLowerCase() === t; }); }
+    if (c.op === 'in') return c.values.indexOf(v.trim()) >= 0;
+    if (c.op === 'empty') return v.trim() === '';
+    if (c.op === 'word') return v.toLowerCase().replace(/[^a-z0-9ऀ-ॿ']+/g, ' ').split(' ').indexOf(c.value) >= 0;
+    if (c.op === 'contains') return v.toLowerCase().indexOf(c.value) >= 0;
+    return v.trim() === String(c.value).trim();
+  }
+  function rowsFor(pin) {
+    var idx = typeof getDisplayData === 'function' ? getDisplayData() : rawData.map(function (_, i) { return i; });
+    var conds = (pin && pin.conds ? pin.conds : []).concat(dFilters().filter(function (f) { return f.col !== ownX(pin); }).map(function (f) { return { col: f.col, op: 'iin', values: f.values }; }));
+    return conds.length ? idx.filter(function (i) { return conds.every(function (c) { return rowOk(rawData[i], c); }); }) : idx;
+  }
 
   // ---------------------------------------------------------------- one chart for a pin, from the current rows
   function envFor(pin) { return { hi: hi(), text: '#334155', sub: '#64748b', grid: 'rgba(148,163,184,.28)', palette: pin.palette || 'aurora' }; }
   function buildFor(pin) {
     var sp = Object.assign({}, pin.spec, { title: '' });
     return Promise.resolve().then(function () {
-      if (isBig()) return STL.bigCharts.build(pin.type, sp, envFor(pin));
-      var idx = typeof getDisplayData === 'function' ? getDisplayData() : rawData.map(function (_, i) { return i; });
+      if (isBig()) { var bf = bigFiltersFor(pin); if (bf.length) sp._filters = (sp._filters || []).concat(bf); return STL.bigCharts.build(pin.type, sp, envFor(pin)); }
+      var idx = rowsFor(pin);
       var out = CH.build(pin.type, sp, headers, rawData, idx, envFor(pin)); out.rows = idx.length; return out;
     });
   }
@@ -42,22 +64,53 @@
   }
   function titleOf(p) { return p.title || (CH.TYPES.filter(function (t) { return t.id === p.type; })[0] || { name: { en: 'Chart', hi: 'चार्ट' } }).name[hi() ? 'hi' : 'en']; }
 
+  // a click on a group of a chart: filter everything to it (a second click on the same group lifts it)
+  function toggleFilter(pin, name) {
+    var c = ownX(pin); if (c < 0 || name === undefined || name === null) return; name = String(name);
+    if (!name || name === '(Others)' || /^[-\d.,\s]+$/.test(name)) return;                       // number-like groups (years, codes) are filtered from the chat: the spelling in the file may differ
+    var F = dFilters(), at = F.findIndex(function (f) { return f.col === c; });
+    if (at >= 0 && F[at].values.length === 1 && F[at].values[0].toLowerCase() === name.toLowerCase()) F.splice(at, 1);
+    else { var rec = { col: c, name: String(HD()[c]), values: [name] }; if (at >= 0) F[at] = rec; else F.push(rec); }
+    saveDash(); render();
+  }
   // ---------------------------------------------------------------- headline numbers
+  // a headline tile chosen by the user or the chat: {label, fn: count|sum|avg|median|distinct|pct, col, cond:{col,value}} - always over every row (and the dashboard filters)
+  function fmtTile(v, fn) { return v === null || v === undefined || isNaN(v) ? '–' : (fn === 'avg' || fn === 'median' ? (Math.abs(v) < 1000 ? String(Math.round(v * 100) / 100) : CH.compact(v, hi())) : (fn === 'distinct' ? CH.indian(v) : (CH.compact(v, hi()) || '0'))); }
+  function evalTile(t) {
+    var label = t.label;
+    if (isBig()) {
+      var api = STL.bigCharts.api, sc = STL.bigCharts.scope(); sc = Object.assign({}, sc, { filters: (sc.filters || []).concat(bigFiltersFor(null)) });
+      var conds = t.cond ? [{ col: t.cond.col, op: 'eq', value: t.cond.value }] : [];
+      var call = function (y, fn, cs) { return api('/api/engine/' + BIG.ds + '/chart', Object.assign({ kind: 'scalar', y: y, fn: fn, conds: cs }, sc)); };
+      if (t.fn === 'pct') return Promise.all([call(-1, 'count', conds), call(-1, 'count', [])]).then(function (r) { return { label: label, value: r[1].n ? (Math.round(r[0].n / r[1].n * 1000) / 10) + '%' : '–' }; });
+      if (t.fn === 'count') return call(-1, 'count', conds).then(function (r) { return { label: label, value: CH.indian(r.n) }; });
+      return call(t.col, t.fn, conds).then(function (r) { return { label: label, value: fmtTile(r.value, t.fn) }; });
+    }
+    var idx = rowsFor(null), all = idx.length; if (t.cond) idx = idx.filter(function (i) { return rowOk(rawData[i], { col: t.cond.col, op: 'eq', value: t.cond.value }); });
+    var v;
+    if (t.fn === 'pct') return Promise.resolve({ label: label, value: all ? (Math.round(idx.length / all * 1000) / 10) + '%' : '–' });
+    if (t.fn === 'count') return Promise.resolve({ label: label, value: CH.indian(idx.length) });
+    if (t.fn === 'distinct') { var seen = {}; idx.forEach(function (i) { var x = String(rawData[i][t.col] == null ? '' : rawData[i][t.col]).trim(); if (x) seen[x] = 1; }); return Promise.resolve({ label: label, value: CH.indian(Object.keys(seen).length) }); }
+    var nums = []; idx.forEach(function (i) { var x = CH.num(rawData[i][t.col]); if (x !== null) nums.push(x); });
+    v = !nums.length ? null : t.fn === 'sum' ? nums.reduce(function (a, b) { return a + b; }, 0) : t.fn === 'median' ? (function () { var q = nums.slice().sort(function (a, b) { return a - b; }); return (q[(q.length - 1) >> 1] + q[q.length >> 1]) / 2; })() : nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
+    return Promise.resolve({ label: label, value: fmtTile(v, t.fn) });
+  }
   function kpis() {
+    loadDash(); if (B.dash.tiles.length) return Promise.all(B.dash.tiles.map(function (t) { return evalTile(t).catch(function () { return { label: t.label, value: '–' }; }); }));
     return Promise.resolve().then(function () {
       // headline numbers: the rows, then the real measures - an average for rating-like columns (zeros = not rated), a total for amounts
       var pick = function (prof) { return CH.rankMeasures(prof.filter(CH.isMeasure)).slice(0, 3).map(function (n) { var fn = CH.fnFor(n); return { n: n, fn: fn, nz: !!(n.score && n.zeroPct >= 0.01), label: (/^(average|avg|mean|total)\b/i.test(n.name) ? '' : (fn === 'avg' ? T('Average ', 'औसत ') : T('Total of ', 'योग: '))) + n.name + (n.score && n.zeroPct >= 0.01 ? T(' (rated only)', ' (अंकित)') : '') }; }); };
       var fmtv = function (v, fn) { return v === null || v === undefined || isNaN(v) ? '–' : (fn === 'avg' && Math.abs(v) < 1000 ? String(Math.round(v * 100) / 100) : (CH.compact(v, hi()) || '0')); };
       if (isBig()) {
         return STL.bigCharts.loadSample().then(function (s) {
-          var picks = pick(CH.profile(BIG.headers, s.rows, s.idx)), api = STL.bigCharts.api, sc = STL.bigCharts.scope();
+          var picks = pick(CH.profile(BIG.headers, s.rows, s.idx)), api = STL.bigCharts.api, sc = STL.bigCharts.scope(); sc = Object.assign({}, sc, { filters: (sc.filters || []).concat(bigFiltersFor(null)) });
           var base = { kind: 'agg', x: -1, g: -1, g2: -1, maxCats: 1, maxGroups: 2 };
           return Promise.all(picks.map(function (k) { return api('/api/engine/' + BIG.ds + '/chart', Object.assign({}, base, { measures: [{ col: k.n.index, fn: k.fn }], nozero: k.nz }, sc)).then(function (res) { return { label: k.label, value: fmtv(res.rows[0] ? res.rows[0][1] : null, k.fn), matched: res.matched }; }); })).then(function (list) {
             return api('/api/engine/' + BIG.ds + '/chart', Object.assign({}, base, { measures: [{ col: -1, fn: 'count' }] }, sc)).then(function (res) { return [{ label: T('Rows', 'पंक्तियाँ'), value: CH.indian(res.matched) }].concat(list); });
           });
         });
       }
-      var idx = typeof getDisplayData === 'function' ? getDisplayData() : rawData.map(function (_, i) { return i; });
+      var idx = rowsFor(null);
       var list = [{ label: T('Rows', 'पंक्तियाँ'), value: CH.indian(idx.length) }];
       pick(CH.profile(headers, rawData, idx)).forEach(function (k) {
         var sum = 0, cnt = 0; idx.forEach(function (i) { var x = CH.num(rawData[i][k.n.index]); if (x === null || (k.nz && x === 0)) return; sum += x; cnt++; });
@@ -76,6 +129,15 @@
   };
   function docName() { var e = $('documentName'); return e ? e.textContent.trim() : ''; }
 
+  function findHtml() {
+    var f = B.dash.findings || []; if (!f.length) return '';
+    return '<div class="dash-find"><b>' + T('What the data says', 'डेटा क्या बताता है') + '</b><ul>' + f.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+  }
+  function filtHtml() {
+    var F = dFilters();
+    return F.length ? '<span class="dash-filt-l">' + T('Filtered to', 'फ़िल्टर') + '</span>' + F.map(function (f, i) { return '<span class="dash-chip">' + esc(f.name) + ' = ' + esc(f.values.join(', ')) + ' <button data-fx="' + i + '" title="' + esc(T('Remove this filter', 'यह फ़िल्टर हटाएँ')) + '">×</button></span>'; }).join('') + '<button class="tb-btn" id="dbFxAll">' + T('Clear filters', 'फ़िल्टर हटाएँ') + '</button>'
+      : '<span class="dash-filt-l dash-hint">' + T('Tip: click a bar or slice to filter the whole dashboard to it.', 'सुझाव: किसी पट्टी या हिस्से पर क्लिक करके पूरे डैशबोर्ड को उसी पर सीमित करें।') + '</span>';
+  }
   function render() {
     disposeAll(); var P = pins(), d = B.dash, n = P.length;
     var nm = docName();
@@ -92,7 +154,8 @@
       '<div class="dash-page" id="dashPage">' +
         '<input id="dbTitle" class="dash-title" maxlength="120" placeholder="' + esc(T('Dashboard title', 'डैशबोर्ड का शीर्षक')) + '" value="' + esc(d.title || nm || '') + '">' +
         '<input id="dbSub" class="dash-sub" maxlength="160" placeholder="' + esc(T('Office, section, period…', 'कार्यालय, शाखा, अवधि…')) + '" value="' + esc(d.sub || '') + '">' +
-        '<div class="dash-kpis" id="dashK"></div>' +
+        '<div class="dash-filt" id="dashF">' + filtHtml() + '</div>' +
+        '<div class="dash-kpis" id="dashK"></div>' + findHtml() +
         (n ? '<div class="dash-grid" id="dashGrid" data-cols="' + d.cols + '" style="--cols:' + d.cols + '">' + P.map(function (p, i) {
           return '<div class="dash-card' + (p.w === 2 ? ' w2' : '') + '" data-i="' + i + '"><div class="dash-card-h"><input class="dash-ct" data-t="' + i + '" value="' + esc(titleOf(p)) + '" maxlength="120">' +
             '<span class="dash-tools"><button data-mv="-1" data-i="' + i + '" title="' + T('Move earlier', 'पहले ले जाएँ') + '"' + (i === 0 ? ' disabled' : '') + '>◀</button><button data-mv="1" data-i="' + i + '" title="' + T('Move later', 'बाद में ले जाएँ') + '"' + (i === n - 1 ? ' disabled' : '') + '>▶</button>' +
@@ -115,6 +178,7 @@
         var el = $('dc' + i); if (!el) return;
         var inst = echarts.init(el, null, { renderer: 'canvas' }); insts.push(inst); inst.setOption(plainOption(out, false));
         $('dk' + i).textContent = out.caption.slice(0, 2).join(' ');
+        if (canCross(p)) inst.on('click', function (e) { toggleFilter(p, e && e.name); });
         if (window.ResizeObserver) new ResizeObserver(function () { try { inst.resize(); } catch (e) {} }).observe(el);
       }).catch(function (e) { var k = $('dk' + i); if (k) k.textContent = e.message; });
     });
@@ -124,6 +188,8 @@
     var d = B.dash, P = pins();
     function close() { disposeAll(); o.remove(); }
     $('dbX').onclick = close;
+    o.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { dFilters().splice(+b.dataset.fx, 1); saveDash(); render(); }; });
+    if ($('dbFxAll')) $('dbFxAll').onclick = function () { B.dash.filters = []; saveDash(); render(); };
     $('dbCols').onchange = function () { d.cols = +this.value; saveDash(); render(); };
     $('dbKpi').onchange = function () { d.kpi = this.checked; saveDash(); render(); };
     $('dbTitle').oninput = function () { d.title = this.value; saveDash(); };
@@ -272,4 +338,37 @@
 
   // ---------------------------------------------------------------- doors in
   (STL.actions || []).push({ en: 'Dashboard from pinned charts (PowerPoint / PDF)', hi: 'पिन किए चार्ट का डैशबोर्ड (PowerPoint / PDF)', kw: 'dashboard report ppt pptx powerpoint pdf print slides presentation pinned charts', run: function () { STL.openDashboard(); }, group: 'Charts' });
+
+  // ---------------------------------------------------------------- what the chat (and any other tool) can do with the dashboard
+  function open() { return !!$('dashDialog'); }
+  function again() { if (open()) { STL.ensureECharts(function () { render(); }); } }
+  STL.dashboard = {
+    isOpen: open,
+    open: function () { STL.openDashboard(); },
+    count: function () { return pins().length; },
+    titles: function () { return pins().map(titleOf); },
+    add: function (pin) { loadDash(); pins().push(Object.assign({ palette: 'aurora', ts: Date.now() }, pin)); savePins(); again(); return pins().length; },
+    remove: function (i) { var P = pins(); if (i < 0 || i >= P.length) return null; var t = titleOf(P[i]); P.splice(i, 1); savePins(); again(); return t; },
+    clear: function () { var n = pins().length; B.pins.length = 0; savePins(); again(); return n; },
+    set: function (o) { loadDash(); ['title', 'sub', 'cols', 'kpi'].forEach(function (k) { if (o[k] !== undefined) B.dash[k] = o[k]; }); saveDash(); again(); },
+    get: function () { loadDash(); return B.dash; },
+    filters: function () { return dFilters().slice(); },
+    setFilter: function (col, name, values) { var F = dFilters(), at = F.findIndex(function (f) { return f.col === col; }); if (!values || !values.length) { if (at >= 0) F.splice(at, 1); } else if (at >= 0) F[at] = { col: col, name: name, values: values }; else F.push({ col: col, name: name, values: values }); saveDash(); again(); },
+    clearFilters: function () { loadDash(); var n = B.dash.filters.length; B.dash.filters = []; saveDash(); again(); return n; },
+    suggest: function () {
+      var idx = isBig() ? STL.bigCharts.sample.idx : (typeof getDisplayData === 'function' ? getDisplayData() : rawData.map(function (_, i) { return i; }));
+      var go = function () { var rec = CH.recommend(HD(), RD(), idx, 6).slice(0, 4); rec.forEach(function (r) { pins().push({ type: r.type, spec: r.spec, palette: 'aurora', title: r.spec.title || r.why.en, ts: Date.now() }); }); savePins(); again(); return rec.length; };
+      return isBig() && STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample().then(go) : Promise.resolve(go());
+    },
+    canCross: canCross,
+    build: buildFor,
+    pin: function (i) { return pins()[i]; },
+    update: function (i, patch) { var p = pins()[i]; if (!p) return false; Object.keys(patch).forEach(function (k) { p[k] = patch[k]; }); savePins(); again(); return true; },
+    tiles: function () { loadDash(); return B.dash.tiles.slice(); },
+    setTiles: function (a) { loadDash(); B.dash.tiles = a || []; saveDash(); again(); },
+    addTile: function (t) { loadDash(); B.dash.tiles.push(t); saveDash(); again(); return B.dash.tiles.length; },
+    removeTile: function (i) { loadDash(); var t = B.dash.tiles.splice(i, 1)[0]; saveDash(); again(); return t ? t.label : null; },
+    findings: function () { loadDash(); return B.dash.findings.slice(); },
+    setFindings: function (a) { loadDash(); B.dash.findings = a || []; saveDash(); again(); }
+  };
 })();

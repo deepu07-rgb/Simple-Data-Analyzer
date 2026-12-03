@@ -33,9 +33,21 @@
     var memo = {}, conv = function (v) { if (memo[v] === undefined) memo[v] = L.toUnicode(v); return memo[v]; };
     var H2 = H.map(function (h) { h = String(h == null ? '' : h); return !hdr || /[ऀ-ॿ]/.test(h) || EN_HDR.test(h.trim()) || /^[\d\s._-]*$/.test(h) ? h : h.split('_').map(function (x) { return x ? conv(x) : x; }).join('_'); });
     var R2 = R.map(function (r) { var x = r.slice(); cols.forEach(function (c) { var v = x[c]; if (typeof v === 'string' && v.trim() && !/[ऀ-ॿ]/.test(v) && !/^[\d\s.,:/-]+$/.test(v)) x[c] = conv(v); }); return x; });
-    return { H: H2, R: R2, cols: cols, hdr: hdr };
+    return { H: H2, R: R2, cols: cols, hdr: hdr, conv: conv };
   }
   C.legacyView = legacyView;
+  // Large File mode: the engine holds the old-font text, so the exact values it returns are read as Unicode (and remembered, to ask the engine in its own spelling)
+  function legacyValues(lv, V) {
+    lv.back = {}; var out = {};
+    Object.keys(V || {}).forEach(function (k) { var v = V[k]; if (!v || !v.values || lv.cols.indexOf(+k) < 0) { out[k] = v; return; }
+      var b = lv.back[k] = {}; out[k] = Object.assign({}, v, { values: v.values.map(function (x) { var raw = String(x[0]), u = (raw.trim() && !/[ऀ-ॿ]/.test(raw) && !/^[\d\s.,:/-]+$/.test(raw)) ? lv.conv(raw) : raw; b[u] = raw; return [u].concat(x.slice(1)); }) }); });
+    return out;
+  }
+  function rawConds(ctx, conds) {
+    var bk = ctx.big && ctx.legacy && ctx.legacy.back; if (!bk) return conds;
+    return (conds || []).map(function (c) { var m = bk[c.col]; if (!m) return c; var f = function (v) { return m[v] !== undefined ? m[v] : v; };
+      return c.op === 'in' ? Object.assign({}, c, { values: c.values.map(f) }) : (c.value !== undefined ? Object.assign({}, c, { value: f(c.value) }) : c); });
+  }
   // the table as the chat reads it right now (used again when an instruction is carried out)
   function liveView(cat) { var lv = !big() && typeof rawData !== 'undefined' ? legacyView(headers, rawData) : null; return lv ? { H: lv.H, R: lv.R, cat: cat, legacyCols: lv.cols } : { H: headers, R: rawData, cat: cat }; }
   // turn the file itself into Unicode (one Undo step)
@@ -55,10 +67,10 @@
       var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat), legacy: lv || null }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; C.lastAgent = null; return C.ctx; };
       if (!big()) return Promise.resolve(fin());
       var ids = cat.filter(function (c) { return c.catOk && c.p.distinct >= 2; }).map(function (c) { return c.i; }).slice(0, 60);
-      return STL.bigCharts.values(ids).then(function (V) { A.refine(cat, V); return fin(); }).catch(fin);
+      return STL.bigCharts.values(ids, 1501).then(function (V) { A.refine(cat, lv ? legacyValues(lv, V) : V, BIG.total); return fin(); }).catch(fin);
     };
     if (big()) {
-      var go = function () { return make(BIG.headers, STL.bigCharts.sample.rows); };
+      var go = function () { var S = STL.bigCharts.sample.rows, lv = legacyView(BIG.headers, S); return make(lv ? lv.H : BIG.headers, lv ? lv.R : S, lv); };
       return STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample().then(go) : go();
     }
     var lv = legacyView(headers, rawData);
@@ -67,9 +79,12 @@
 
   // ------------------------------------------------------------ understanding: rules first (Hinglish -> parser words), with the last question for follow-ups
   var FOLLOW = /^\s*(and|aur|ab|sirf|only|just|what about|how about|for|usme|usmein|unme|unmein|isme|ismein|inme|inmein|phir|fir)\b|^\s*(केवल|सिर्फ़|सिर्फ|अब|और|इसमें|उसमें|इनमें|उनमें|फिर)/i;
-  var AS_TYPE = [[/\b100 ?%|\bpercent(age)? stacked\b/i, 'percentColumn'], [/\bstack(ed)?\b|स्टैक/i, 'stackedColumn'], [/\bheat ?map\b|हीटमैप/i, 'heatmap'], [/\b(donut|doughnut)\b|डोनट/i, 'donut'], [/\barea\b/i, 'area'],
+  var AS_TYPE = [[/\b100 ?%|\bpercent(age)? stacked\b/i, 'percentColumn'], [/\bstack(ed)?\b|स्टैक/i, 'stackedColumn'], [/\bheat ?map\b|हीटमैप/i, 'heatmap'], [/\b(donut|doughnut)\b|डोनट/i, 'donut'], [/\barea\s+(chart|graph|plot)\b|\bas\s+(an?\s+)?area\b|एरिया चार्ट/i, 'area'],
     [/\b(pie|gol|पाई)\b|पाई चार्ट|गोल/i, 'pie'], [/\b(line|rekha)\b|रेखा/i, 'line'], [/\b(bar|horizontal|pattी)\b|पट्टी/i, 'bar'], [/\b(column|khamba|vertical)\b|स्तंभ/i, 'column'], [/\btreemap\b/i, 'treemap'], [/\b(table|talika|list|soochi|suchi)\b|तालिका|सूची/i, 'table']];
-  function wantType(q) { for (var i = 0; i < AS_TYPE.length; i++) if (AS_TYPE[i][0].test(q)) return AS_TYPE[i][1]; return null; }
+  function wantType(q) {
+    var m = /\b(100\s*%\s*stacked|percent(?:age)?\s+stacked|stacked|bar|column|pie|donut|doughnut|line|area|heat\s*map|treemap)\s+(?:chart|graph|plot|diagram)\b/i.exec(q);   // "pie chart of area by season": the word before "chart" is the type, whatever the columns are called
+    if (m) { var w = m[1].replace(/\s+/g, ' '); for (var j = 0; j < AS_TYPE.length; j++) if (AS_TYPE[j][0].test(w + ' chart')) return AS_TYPE[j][1]; }
+    for (var i = 0; i < AS_TYPE.length; i++) if (AS_TYPE[i][0].test(q)) return AS_TYPE[i][1]; return null; }
   // "make a bar chart of …", "draw a pie of …", "… ka chart banao": the drawing words are taken out before the question is read (the type is kept)
   var CHART_CMD = /\b(?:please\s+)?(?:make|draw|create|plot|show|give|build|prepare|generate|banao|bana\s+do|dikhao)?\s*(?:me\s+)?(?:an?\s+|the\s+)?(?:100\s*%\s*|horizontal\s+|vertical\s+|grouped\s+|percent(?:age)?\s+)?(?:stacked\s+)?(?:bar|column|pie|donut|doughnut|line|area|heat\s*map|treemap|stacked)?\s*(?:chart|graph|plot|diagram|grafh)\b\s*(?:of|for|showing|with|on)?|(?:का|की|के)?\s*(?:बार|स्तंभ|पाई|रेखा|लाइन)?\s*(?:चार्ट|ग्राफ़|ग्राफ)\s*(?:बनाओ|बनाएँ|बनाइए|दिखाओ|दिखाएँ)?/gi;
   C.stripChart = function (q) { var t = String(q || '').replace(CHART_CMD, ' ').replace(/\s+/g, ' ').trim(); return t.length >= 3 ? t : String(q || ''); };
@@ -108,16 +123,16 @@
   function reduce(v, fn) { if (!v.length) return null; if (fn === 'sum') return v.reduce(function (a, b) { return a + b; }, 0); if (fn === 'median') { var s = v.slice().sort(function (a, b) { return a - b; }); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; } return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
   function fnWord(fn) { return fn === 'sum' ? T('Total', 'कुल') : fn === 'median' ? T('Median', 'माध्यिका') : fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('Share', 'हिस्सा') : T('Average', 'औसत'); }
   function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” ' + (c.op === 'in' ? T('is one of ', 'इनमें से: ') + c.values.map(function (v) { return '“' + v + '”'; }).join(', ') : '= “' + c.value + '”'); }).join(T(' and ', ' और ')); }
-  function bigFilter(c) { return c.op === 'in' ? { col: c.col, op: 'iin', value: c.values } : { col: c.col, op: 'ieq', value: c.value }; }
+  function bigFilter(c) { return c.op === 'in' ? { col: c.col, op: 'iin', value: c.values } : { col: c.col, op: 'ieq', value: c.value }; }   // (conditions are put in the file's own spelling first: rawConds)
 
   function scalar(ctx, I) {
     if (I.intent === 'share') {
-      var cnt = function (cs) { return ctx.big ? STL.bigCharts.scalar(-1, 'count', cs).then(function (r) { return r.n; }) : Promise.resolve(rowsWhere(ctx.R, cs).length); };
+      var cnt = function (cs) { return ctx.big ? STL.bigCharts.scalar(-1, 'count', rawConds(ctx, cs)).then(function (r) { return r.n; }) : Promise.resolve(rowsWhere(ctx.R, cs).length); };
       return Promise.all([cnt(I.conds), cnt(I.base || [])]).then(function (a) { return { value: a[1] ? a[0] / a[1] * 100 : null, part: a[0], n: a[1], total: ctx.big ? BIG.total : ctx.R.length, conds: I.base || [] }; });
     }
     var conds = (I.conds || []).filter(function (c) { return c.col !== I.y || I.intent === 'count'; });
     if (ctx.big) {
-      return STL.bigCharts.scalar(I.intent === 'count' ? -1 : I.y, I.intent === 'count' ? 'count' : (I.intent === 'distinct' ? 'distinct' : I.fn), conds).then(function (r) {
+      return STL.bigCharts.scalar(I.intent === 'count' ? -1 : I.y, I.intent === 'count' ? 'count' : (I.intent === 'distinct' ? 'distinct' : I.fn), rawConds(ctx, conds)).then(function (r) {
         return { value: I.intent === 'count' ? r.n : r.value, n: r.n, total: r.total, conds: conds };
       });
     }
@@ -130,20 +145,20 @@
   function chartSpec(I) {
     var yc = I.y >= 0 && I.fn !== 'count' ? { col: I.y, fn: I.fn } : { col: -1, fn: 'count' };
     if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || 0 } };
-    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label' } };
+    if (I.intent === 'trend') return { type: I.grain === 'hour' || I.grain === 'weekday' ? 'column' : 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label', labelOrder: I.grain === 'weekday' ? 'weekday' : undefined } };
     if (I.intent === 'cross') return { type: 'stackedColumn', spec: { x: I.x, g: I.g, ys: [yc], sort: 'desc', maxGroups: 10, topN: I.topN || 0 } };
     if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
     if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };
     return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || (I.intent === 'top' ? 12 : 0), minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
   }
   function grouped(ctx, I, type) {
-    var cs = chartSpec(I), conds = (I.extraConds || []).concat(I.gvals ? [{ col: I.g, op: 'in', values: I.gvals }] : []), env = { hi: isHi() };
+    var cs = chartSpec(I), conds = (I.extraConds || []).concat(I.gvals ? [{ col: I.g, op: 'in', values: I.gvals }] : []), env = { hi: isHi(), legacy: ctx.big && ctx.legacy ? ctx.legacy : null };
     type = type && type !== 'table' ? type : cs.type;
     if (I.intent === 'cross' && ['pie', 'donut', 'treemap', 'line', 'area'].indexOf(type) >= 0) type = cs.type;   // two groupings need columns or a heat map
     if (I.intent !== 'cross' && I.intent !== 'trend' && ['stackedColumn', 'percentColumn', 'heatmap'].indexOf(type) >= 0) type = cs.type;
     if (I.intent === 'trend' && ['line', 'area', 'column', 'bar', 'stackedColumn'].indexOf(type) < 0) type = cs.type;
     if (ctx.big) {
-      var spec = Object.assign({}, cs.spec, { _filters: conds.map(bigFilter) });
+      var spec = Object.assign({}, cs.spec, { _filters: rawConds(ctx, conds).map(bigFilter) });
       return STL.bigCharts.build(type, spec, env).then(function (out) {
         out.type = type; out.spec = spec; out.n = out.data ? out.data.rowsUsed : null; out.conds = conds;
         if (out.data && out.data.cats) return out;
@@ -257,6 +272,7 @@
     }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
+  C.api = { answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); } };   // for the dashboard commands (49-chat-dashboard.js)
   function usedLine(ctx, n, conds, cols, extra) {
     var bits = [];
     if (n !== null && n !== undefined) bits.push(T(fmt(n) + ' rows', fmt(n) + ' पंक्तियाँ') + (ctx.big ? T(' (every row of the file)', ' (फ़ाइल की हर पंक्ति)') : ''));
@@ -267,12 +283,14 @@
   }
   function understoodLine(u) {
     return '<div class="ch-say">' + T('I understood: ', 'मैं समझा: ') + esc(u.res.say || '') + (u.follow ? ' <i>(' + T('with your last question', 'आपके पिछले प्रश्न के साथ') + ')</i>' : '') +
+      (u.read && u.read.left && u.read.left.length ? '<br><b>⚠ ' + T('Not found in this file, so not used: ', 'इस फ़ाइल में नहीं मिले, इसलिए उपयोग नहीं हुए: ') + esc(u.read.left.join(', ')) + '</b>' : '') +
       (u.read && u.read.subs.length ? '<br>' + T('Words matched to the file: ', 'फ़ाइल से मिलाए शब्द: ') + esc(u.read.subs.map(function (s) { return s.from + ' → ' + s.to; }).join(', ')) : '') +
       (u.ai ? '<br><span class="ch-ai">🤖 ' + T('Read by the local AI model (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' s). Please check this is what you meant — the numbers below are still counted by the app from your rows.', 'स्थानीय AI मॉडल ने पढ़ा (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' सेकंड)। जाँच लें कि आपका यही मतलब था — नीचे की संख्याएँ फिर भी ऐप ने आपकी पंक्तियों से गिनी हैं।') + '</span>' : '') + '</div>';
   }
   function answer(q, ctx, pre, noDays) {
     var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
     // an instruction that does something to the table ("colour column D blue where …") goes to the agent
+    var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
     var plan = !pre && STL.agent ? STL.agent.read(q, ctx) : null;
     // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
     var dq0 = !pre && !noDays && !/\b(add|create|insert|new|naya|nayi|jodo)\b|जोड़ो|नया/i.test(q) && /\b(average|avg|mean|median|total|max|maximum|min|minimum|how long|by|wise|per|each)\b|औसत|कुल|अनुसार|वार/i.test(q) ? daysQuestion(q, ctx) : null;
@@ -287,6 +305,7 @@
     if (plan && plan.ok && plan.conds.length && plan.conds.every(function (c) { return c.value != null && c.value !== '' || c.ref || c.col2 != null || c.op === 'empty' || c.op === 'filled'; }) && ['count', 'report'].indexOf(plan.action.kind) >= 0 && (!I.intent || I.intent === 'none' || I.conf < 0.6 || plan.conds.some(function (c) { return c.op && c.op !== 'eq'; }))) return agentAnswer(q, ctx, plan, title0);
     // "average days between applied on and sanctioned on by district": the days are a column to add first
     var dq = !noDays && daysQuestion(q, ctx); if (dq && (!I.intent || I.intent === 'none' || I.conf < 0.6 || I.y !== dq.have)) return daysAnswer(q, ctx, dq, title0);
+    if (I.final) return notUnderstood(q, ctx, u, title);                                    // a clear "not this way" (a range of years) is said, not handed to the model to guess
     if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
     C.last = { q: q, nq: u.nq, res: I };
     var vals = (I.vals || []).map(function (v) { return { col: v.col, value: v.value }; });

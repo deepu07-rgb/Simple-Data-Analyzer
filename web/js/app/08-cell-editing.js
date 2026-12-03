@@ -96,7 +96,7 @@ function applySearch() {
     const s = searchTerm.toLowerCase();
     indices.forEach(ri => {
       rawData[ri].forEach((c, ci) => {
-        if (String(c).toLowerCase().includes(s)) {
+        if (window.STL && STL.cellType ? STL.cellType.has(c, ci, s) : String(c).toLowerCase().includes(s)) {
           searchMatches.push({ ri, ci });
         }
       });

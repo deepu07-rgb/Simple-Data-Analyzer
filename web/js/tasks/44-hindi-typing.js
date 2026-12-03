@@ -85,11 +85,11 @@
     else {
       out = w.toLowerCase().replace(/chh|ch/g, 'c').replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/jh|z/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph|f/g, 'p').replace(/bh/g, 'b')
         .replace(/sh/g, 's').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/m(?=[pb])/g, 'n').replace(/[aeiouy]/g, '').replace(/[^a-z]/g, '');
-      if (/^h/.test(out) === false) out = out.replace(/([kgcjtdpb])h/g, '$1');
     }
-    return out.replace(/(.)\1+/g, '$1');
+    out = out.replace(/(.)\1+/g, '$1');
+    return out.length >= 3 && /n$/.test(out) ? out.slice(0, -1) : out;       // a closing nasal is often not written in English letters: gehu = गेहूँ
   };
-  function bare(x) { x = String(x); return x.normalize ? x.normalize('NFD').replace(/\u093C/g, '') : x; }
+  function bare(x) { x = String(x); return x.normalize ? x.normalize('NFD').replace(/\u093C/g, '').replace(/[\u0901\u0902]/g, '').replace(/\u0942/g, '\u0941').replace(/\u0940/g, '\u093F') : x; }   // spelling variants that are one word: ू/ु, ी/ि, ँ/ं, nukta
   function lev(a, b) { a = bare(a); b = bare(b); var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) d[i] = [i]; for (j = 0; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
   // a dictionary of Devanagari words (from the open file): { byKey: { key: [word, …] } }
   H.dict = function (texts) {
@@ -103,6 +103,7 @@
     var main = H.toDeva(r), alt = H.toDeva(r, true), out = [], k = H.key(r);
     if (dict && k.length >= 2 && dict.byKey[k]) dict.byKey[k].slice().sort(function (a, b) { return lev(main, a) - lev(main, b); }).slice(0, 4).forEach(function (w) { out.push(w); });
     [main, alt].forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+    if (/ai/.test(r)) { var ay = H.toDeva(r.replace(/ai/g, 'ay')); if (out.indexOf(ay) < 0) out.push(ay); }   // jaipur: जैपुर or जयपुर
     // still typing: words of the file that begin with these sounds (jaip -> जयपुर), offered after the spelling by sound
     if (dict && k.length >= 2 && r.length >= 3) Object.keys(dict.byKey).filter(function (kk) { return kk.length > k.length && kk.indexOf(k) === 0; }).slice(0, 12).forEach(function (kk) { dict.byKey[kk].forEach(function (w) { if (out.indexOf(w) < 0 && out.length < 6) out.push(w); }); });
     return out;
@@ -219,7 +220,9 @@
     q = q.replace(/\s+/g, ' ').trim();
     // 3. word order: Hindi puts the verb last and "which" late; the parser reads words, not order, so only tidy obvious pairs
     q = q.replace(/\bby (\S+) (highest|lowest)\b/, '$2 by $1');
-    return { q: q, subs: subs, changed: q !== q0.trim().toLowerCase() };
+    // words in English letters that are neither a word of the file nor one the parser knows: said, not silently dropped (gehu in a file that has no such word)
+    var left = hasDeva ? (q.match(/[a-z]{4,}/g) || []).filter(function (w) { return !lat[w] && !KEEPW[w] && !/^(highest|lowest|average|median|total|count|rows|percentage|ratio|trend|where|which|year|month|only|chart|each|every|different|many|monthly|forecast|clusters|findings|unusual|values|sentiment|comments|over|years|duplicate|empty)$/.test(w); }) : [];
+    return { q: q, subs: subs, left: left, changed: q !== q0.trim().toLowerCase() };
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -251,7 +254,7 @@
 
   // attach(input, holder, opts) -> { flush(), mode(), setDict(dict) }
   H.attach = function (inp, holder, opts) {
-    opts = opts || {}; var mode = getMode(), dict = opts.dict || null, sugg = [];
+    opts = opts || {}; var mode = opts.mode || getMode(), dict = opts.dict || null, sugg = [];   // opts.mode: start in this mode; opts.local: do not remember mode changes (grid cells)
     holder.innerHTML = '<div class="hk-bar"><span class="hk-modes" role="group" aria-label="' + esc(T('Typing', 'टाइपिंग')) + '">' +
       '<button type="button" class="hk-m" data-m="en">ABC</button><button type="button" class="hk-m" data-m="hi" title="' + esc(T('Type Hindi by sound in English letters: kitne → कितने', 'अंग्रेज़ी अक्षरों में आवाज़ से हिंदी लिखें: kitne → कितने')) + '">अ ' + T('Hindi', 'हिंदी') + '</button>' +
       '<button type="button" class="hk-m" data-m="kb" title="' + esc(T('Hindi keyboard on screen', 'स्क्रीन पर हिंदी कीबोर्ड')) + '">⌨</button></span><span class="hk-sug"></span></div><div class="hk-kb" style="display:none"></div>';
@@ -268,7 +271,7 @@
       sugEl.querySelectorAll('[data-s]').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); var w2 = wordAt(inp); if (w2) { replaceWord(inp, w2, sugg[+b.dataset.s] + ' '); showSug(); inp.focus(); } }; });
     }
     function convert() { if (mode === 'en') return false; var wd = wordAt(inp); if (!wd) return false; var c = H.candidates(wd.w, dict); if (!c.length) return false; replaceWord(inp, wd, c[0]); return true; }
-    bar.querySelectorAll('.hk-m').forEach(function (b) { b.onclick = function () { mode = b.dataset.m === 'kb' && mode === 'kb' ? 'hi' : b.dataset.m; setMode(mode); paint(); inp.focus(); }; });
+    bar.querySelectorAll('.hk-m').forEach(function (b) { b.onclick = function () { mode = b.dataset.m === 'kb' && mode === 'kb' ? 'hi' : b.dataset.m; if (!opts.local) setMode(mode); paint(); inp.focus(); }; });
     kb.querySelectorAll('.hk-k').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); if (b.dataset.del) { var a = inp.selectionStart || 0; if (a > 0) { inp.value = inp.value.slice(0, a - 1) + inp.value.slice(a); inp.selectionStart = inp.selectionEnd = a - 1; } } else insert(inp, b.dataset.k); inp.focus(); }; });
     // listen before the box's own Enter handler: the word being typed is changed to Hindi first
     inp.addEventListener('keydown', function (e) {
