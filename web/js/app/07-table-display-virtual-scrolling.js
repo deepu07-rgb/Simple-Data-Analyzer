@@ -24,12 +24,14 @@ function getDisplayData() {
 
   if (searchTerm) {
     const s = searchTerm.toLowerCase();
-    indices = indices.filter(ri => rawData[ri].some(c => String(c).toLowerCase().includes(s)));
+    const CT = window.STL && STL.cellType; indices = indices.filter(ri => rawData[ri].some((c, ci) => CT ? CT.has(c, ci, s) : String(c).toLowerCase().includes(s)));
   }
 
   if (sortCol >= 0) {
+    const CTs = window.STL && STL.cellType;
     indices.sort((a, b) => {
       let va = rawData[a][sortCol], vb = rawData[b][sortCol];
+      if (CTs && colTypes[sortCol] !== 'number') { va = CTs.sortKey(sortCol, va); vb = CTs.sortKey(sortCol, vb); }
       if (colTypes[sortCol] === 'number') {
         va = parseFloat(va) || 0;
         vb = parseFloat(vb) || 0;
@@ -55,7 +57,7 @@ function renderTableHeader() {
       const hasFilter = activeFilters.some(f => f.col === i);
       const w = colWidths[i] ? `width:${colWidths[i]}px;max-width:${colWidths[i]}px;` : '';
       const selectedHeader = selectionMode === 'column' && selectionStart.ci === i ? 'column-selected' : '';
-      html += `<th class="${hasFilter?'has-filter':''} ${selectedHeader}" onclick="selectWorksheetColumn(${i},event)" ondblclick="event.stopPropagation();handleSort(${i})" oncontextmenu="showColumnHeaderMenu(event,${i})" onmouseenter="showColStatsTooltip(event,${i})" onmouseleave="hideColStatsTooltip()" style="min-width:80px;${w}" title="Click to select column; double-click to sort"><span class="col-letter">${getColumnLetter(i)}${sortIcon}</span><span class="col-name">${escHtml(h)}</span><div class="resize-handle" onmousedown="startResize(event,${i})"></div></th>`;
+      html += `<th class="${hasFilter?'has-filter':''} ${selectedHeader}" onclick="selectWorksheetColumn(${i},event)" ondblclick="event.stopPropagation();handleSort(${i})" oncontextmenu="showColumnHeaderMenu(event,${i})" onmouseenter="showColStatsTooltip(event,${i})" onmouseleave="hideColStatsTooltip()" style="min-width:80px;${w}" title="Click to select column; double-click to sort"><span class="col-letter">${getColumnLetter(i)}${sortIcon}</span><span class="col-name" style="${(window.STL && STL.cellType) ? STL.cellType.style(i) : ''}">${escHtml((window.STL && STL.cellType) ? STL.cellType.head(i, h) : h)}</span><div class="resize-handle" onmousedown="startResize(event,${i})"></div></th>`;
     });
     html += '</tr>';
     thead.innerHTML = html;
@@ -128,7 +130,7 @@ function renderTable() {
 
         const rawVal = String(row[ci] != null ? row[ci] : '');
         const fmt = typeof cellNumFormats !== 'undefined' ? cellNumFormats[`${ri}:${ci}`] : undefined;
-        const val = formatCellValue(rawVal, fmt);
+        const val = (window.STL && STL.cellType) ? STL.cellType.show(ci, formatCellValue(rawVal, fmt)) : formatCellValue(rawVal, fmt);
 
         const cellStyle = getCellStyle(ri, ci);
         const validClass = getCellValidationClass(ri, ci);
@@ -213,7 +215,7 @@ function formatCellValue(val, fmt) {
 }
 
 function getCellStyle(ri, ci) {
-  let style = '';
+  let style = (window.STL && STL.cellType) ? STL.cellType.style(ci) : '';
   const key = `${ri}:${ci}`;
   if (cellFonts && cellFonts[key]) {
     const f = cellFonts[key];

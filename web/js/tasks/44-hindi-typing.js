@@ -103,6 +103,7 @@
     var main = H.toDeva(r), alt = H.toDeva(r, true), out = [], k = H.key(r);
     if (dict && k.length >= 2 && dict.byKey[k]) dict.byKey[k].slice().sort(function (a, b) { return lev(main, a) - lev(main, b); }).slice(0, 4).forEach(function (w) { out.push(w); });
     [main, alt].forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+    if (/ai/.test(r)) { var ay = H.toDeva(r.replace(/ai/g, 'ay')); if (out.indexOf(ay) < 0) out.push(ay); }   // jaipur: जैपुर or जयपुर
     // still typing: words of the file that begin with these sounds (jaip -> जयपुर), offered after the spelling by sound
     if (dict && k.length >= 2 && r.length >= 3) Object.keys(dict.byKey).filter(function (kk) { return kk.length > k.length && kk.indexOf(k) === 0; }).slice(0, 12).forEach(function (kk) { dict.byKey[kk].forEach(function (w) { if (out.indexOf(w) < 0 && out.length < 6) out.push(w); }); });
     return out;
@@ -251,7 +252,7 @@
 
   // attach(input, holder, opts) -> { flush(), mode(), setDict(dict) }
   H.attach = function (inp, holder, opts) {
-    opts = opts || {}; var mode = getMode(), dict = opts.dict || null, sugg = [];
+    opts = opts || {}; var mode = opts.mode || getMode(), dict = opts.dict || null, sugg = [];   // opts.mode: start in this mode; opts.local: do not remember mode changes (grid cells)
     holder.innerHTML = '<div class="hk-bar"><span class="hk-modes" role="group" aria-label="' + esc(T('Typing', 'टाइपिंग')) + '">' +
       '<button type="button" class="hk-m" data-m="en">ABC</button><button type="button" class="hk-m" data-m="hi" title="' + esc(T('Type Hindi by sound in English letters: kitne → कितने', 'अंग्रेज़ी अक्षरों में आवाज़ से हिंदी लिखें: kitne → कितने')) + '">अ ' + T('Hindi', 'हिंदी') + '</button>' +
       '<button type="button" class="hk-m" data-m="kb" title="' + esc(T('Hindi keyboard on screen', 'स्क्रीन पर हिंदी कीबोर्ड')) + '">⌨</button></span><span class="hk-sug"></span></div><div class="hk-kb" style="display:none"></div>';
@@ -268,7 +269,7 @@
       sugEl.querySelectorAll('[data-s]').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); var w2 = wordAt(inp); if (w2) { replaceWord(inp, w2, sugg[+b.dataset.s] + ' '); showSug(); inp.focus(); } }; });
     }
     function convert() { if (mode === 'en') return false; var wd = wordAt(inp); if (!wd) return false; var c = H.candidates(wd.w, dict); if (!c.length) return false; replaceWord(inp, wd, c[0]); return true; }
-    bar.querySelectorAll('.hk-m').forEach(function (b) { b.onclick = function () { mode = b.dataset.m === 'kb' && mode === 'kb' ? 'hi' : b.dataset.m; setMode(mode); paint(); inp.focus(); }; });
+    bar.querySelectorAll('.hk-m').forEach(function (b) { b.onclick = function () { mode = b.dataset.m === 'kb' && mode === 'kb' ? 'hi' : b.dataset.m; if (!opts.local) setMode(mode); paint(); inp.focus(); }; });
     kb.querySelectorAll('.hk-k').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); if (b.dataset.del) { var a = inp.selectionStart || 0; if (a > 0) { inp.value = inp.value.slice(0, a - 1) + inp.value.slice(a); inp.selectionStart = inp.selectionEnd = a - 1; } } else insert(inp, b.dataset.k); inp.focus(); }; });
     // listen before the box's own Enter handler: the word being typed is changed to Hindi first
     inp.addEventListener('keydown', function (e) {

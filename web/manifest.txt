@@ -84,4 +84,5 @@
 @file js/tasks/46-agent.js
 @file js/tasks/47-formulas.js
 @file js/tasks/45-chat.js
+@file js/tasks/48-cell-typing.js
 @file html/90-tail.html
