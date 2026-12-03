@@ -145,7 +145,7 @@
   }
 
   C.dashCommand = function (q, ctx) {
-    var s = q.trim(), low = s.toLowerCase(), on = DASH.test(s);
+    var s = q.trim(), low = s.toLowerCase(), on = DASH.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
     var pinThis = /^\s*(pin|keep|save)\s+(this|it|that)(\s+(chart|graph))?\s*[.!]?\s*$/i.test(s) || /^\s*(add|put|include)\s+(this|it|that)(\s+(chart|graph))?\s+(to|on|in)\s+(the\s+)?(my\s+)?(dashboard|board)\s*[.!]?\s*$/i.test(s) || /^\s*(dashboard|board)\s+(this|it)\s*$/i.test(s);
     if (!on && !pinThis) return null;
     if (pinThis) { pinNow(nice(C.last && C.last.q ? C.last.q : 'Chart')); return Promise.resolve(); }

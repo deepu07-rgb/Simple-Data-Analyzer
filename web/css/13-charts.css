@@ -182,3 +182,6 @@ body.cs-open .document-meta,body.cs-open .product-subtitle{display:none}
 body.dash-printing .dash-filt .tb-btn,body.dash-printing .dash-chip button{display:none!important}
 .dash-find{margin:6px 0 10px;padding:10px 14px;border-left:4px solid #7c3aed;background:rgba(124,58,237,.07);border-radius:8px;font-size:13.5px}
 .dash-find b{display:block;margin-bottom:4px;color:#5b21b6}.dash-find ul{margin:0;padding-left:18px}.dash-find li{margin:3px 0}
+/* with the chat open beside it, the dashboard uses the space left of the chat so both can be read together */
+@media (min-width: 1100px) { body:has(#chatPanel:not([style*="display: none"])) .stl-box.dash-box { width: calc(100vw - 520px); max-width: calc(100vw - 520px); margin-right: 490px; } }
+@media print { body:has(#chatPanel) .stl-box.dash-box { width: 100% !important; max-width: 100% !important; margin: 0 !important; } }

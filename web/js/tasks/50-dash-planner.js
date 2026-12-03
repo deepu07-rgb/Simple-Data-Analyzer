@@ -90,11 +90,19 @@
     return out.slice(0, 3);
   }
 
+  // the main number of a file is the money / quantity people care about, not a small surcharge or an almost-empty column
+  var MONEY = /\b(fare|amount|price|revenue|sales?|sale|cost|income|salary|wage|profit|spend|spent|payment|paid|expenditure|budget|marks?|score|quantity|qty|units?|production|area|yield|turnover|value|total)\b/, MINOR = /\b(tax|fee|fees|surcharge|toll|tolls|tip|tips|extra|mta|improvement|congestion|airport|discount|rate|ratio|pct|percent|lat|lon|latitude|longitude)\b/;
+  function mainFirst(nums, focus) {
+    var asked = focus ? tokens(focus).map(stem) : [];
+    var sc = function (p) { var n = norm(p.name), s = 0, ws = n.split(' ').map(stem); if (asked.some(function (t) { return ws.indexOf(t) >= 0; })) s += 5; if (MONEY.test(n)) s += 2; if (MINOR.test(n)) s -= 2; if (p.zeroPct > 0.5) s -= 3; return s; };
+    return nums.map(function (p, i) { return { p: p, i: i, s: sc(p) }; }).sort(function (a, b) { return b.s - a.s || a.i - b.i; }).map(function (x) { return x.p; });
+  }
+
   // ------------------------------------------------------------ the plan
   // focus: the words after “dashboard for/of …” (“tips by payment type”, “fares”, “credit card trips”)
   P.plan = function (ctx, focus) {
     var H = ctx.H, R = ctx.R, idx = R.map(function (_, i) { return i; }), prof = CH.profile(H, R, idx), byIdx = {}; prof.forEach(function (p) { byIdx[p.index] = p; });
-    var nums = CH.rankMeasures(prof.filter(CH.isMeasure)), dates = prof.filter(function (p) { return p.date && !p.numeric; }), cats = CH.groupColumns(prof, nums, R, idx);
+    var nums = mainFirst(CH.rankMeasures(prof.filter(CH.isMeasure)), focus), dates = prof.filter(function (p) { return p.date && !p.numeric; }), cats = CH.groupColumns(prof, nums, R, idx);
     var fnFor = CH.fnFor, avgy = CH.avgy, filters = [], notes = [];
     // the focus: values become filters, a measure becomes the main number, a category the main grouping
     var vals = focus ? P.findValues(ctx, focus) : [];
