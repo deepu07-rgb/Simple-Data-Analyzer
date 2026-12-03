@@ -299,6 +299,21 @@ SECTIONS = [
         "**वैकल्पिक स्थानीय AI मॉडल।** यदि छोटा AI मॉडल लगा हो (2 GB फ़ाइल; 8 GB वाला कंप्यूटर पर्याप्त), तो जो प्रश्न नियम नहीं पढ़ पाते, उसे बातचीत मॉडल से पढ़वाती है। मॉडल आपकी पंक्तियाँ नहीं देखता और कोई संख्या नहीं देता: केवल बताता है कि आपका मतलब किन कॉलम और मानों से है; गणना ऐप करता है। कार्ड पर लिखा आता है *स्थानीय AI मॉडल ने पढ़ा — जाँच लें*।"),
   ("warn", "The model can misread a question. Read the line “I understood: …” on every card — if it is not what you meant, ask again in other words or name the column.", "मॉडल प्रश्न ग़लत पढ़ सकता है। हर कार्ड पर “मैं समझा: …” पढ़ें — अगर आपका मतलब वह नहीं था, तो दूसरे शब्दों में या कॉलम का नाम लेकर फिर पूछें।"),
  ]),
+ # ------------------------------------------------------------------ 14b
+ dict(id="formulas", icon="🧮", en="Ready formulas: DA, HRA, net pay, age, retirement …", hi="तैयार सूत्र: महंगाई भत्ता, HRA, शुद्ध वेतन, आयु, सेवानिवृत्ति …", blocks=[
+  ("p", "Office calculations are ready to use. Pick one and Stellura finds the right columns of your file (Hindi or English names, even Kruti Dev), shows the first rows worked out, and adds a new column for **every row**. The column **stays up to date**: change a basic pay and its DA, HRA and gross pay change too.",
+        "कार्यालय की गणनाएँ तैयार हैं। एक चुनें — Stellura आपकी फ़ाइल के सही कॉलम खुद ढूँढता है (हिंदी या अंग्रेज़ी नाम, कृतिदेव भी), पहली पंक्तियों की गणना दिखाता है, और **हर पंक्ति** के लिए नया कॉलम जोड़ता है। कॉलम **अपने-आप अपडेट रहता है**: मूल वेतन बदलें तो उसका महंगाई भत्ता, HRA और सकल वेतन भी बदल जाते हैं।"),
+  ("steps", [("Open the **Formulas** panel and click **🧮 Ready office formulas**, or press **Ctrl+K** and type *formula*.", "**Formulas** पैनल खोलें और **🧮 तैयार सूत्र** पर क्लिक करें, या **Ctrl+K** दबाकर *सूत्र* लिखें।"),
+             ("Click a card, for example **DA — Dearness Allowance**. Check the columns and the rate (for example 55).", "कोई कार्ड चुनें, जैसे **महंगाई भत्ता (DA)**। कॉलम और दर (जैसे 55) जाँच लें।"),
+             ("Look at the preview of the first rows, then click **Add the column**. Undo removes it.", "पहली पंक्तियों का पूर्वावलोकन देखें, फिर **कॉलम जोड़ें** दबाएँ। पूर्ववत (Undo) से हट जाता है।")]),
+  ("list", [("**Pay:** DA, HRA, gross pay, NPS/GPF, net pay, annual increment 3 % (to the next ₹100).", "**वेतन:** महंगाई भत्ता, HRA, सकल वेतन, NPS/GPF, शुद्ध वेतन, वार्षिक वेतन वृद्धि 3 % (अगले ₹100 तक)।"),
+            ("**Dates:** age today, retirement date (last day of the month; born on the 1st — the month before), years of service, days pending, days taken, financial year.", "**तिथियाँ:** आज की आयु, सेवानिवृत्ति तिथि (माह का अंतिम दिन; 1 तारीख़ को जन्म — पिछला माह), सेवा के वर्ष, लंबित दिन, लगे दिन, वित्तीय वर्ष।"),
+            ("**Marks:** percentage, pass / fail, division. **Money:** GST. **General:** share of total, rank, running total, rounding.", "**अंक:** प्रतिशत, उत्तीर्ण / अनुत्तीर्ण, श्रेणी। **राशि:** GST। **सामान्य:** कुल में हिस्सा, रैंक, चालू योग, पूर्णांकन।")]),
+  ("p", "**From the chat:** type *DA 55% jodo*, *मकान किराया भत्ता 10% जोड़ो*, *सेवा के वर्ष निकालो* or your own formula, for example *= ROUND([मूल_वेतन] * 0.1) as बोनस*. Column names go in [square brackets].",
+        "**बातचीत से:** लिखें *DA 55% jodo*, *मकान किराया भत्ता 10% जोड़ो*, *सेवा के वर्ष निकालो* या अपना सूत्र, जैसे *= ROUND([मूल_वेतन] * 0.1) as बोनस*। कॉलम के नाम [कोष्ठक] में लिखें।"),
+  ("tip", "Kruti Dev / DevLys files work in the chat as they are: you can ask in Unicode Hindi, Hinglish, English or even type in Kruti Dev. The chat can also convert the whole file to Unicode.",
+          "कृतिदेव / देवलिस फ़ाइलें बातचीत में जैसी हैं वैसी ही चलती हैं: यूनिकोड हिंदी, हिंग्लिश, अंग्रेज़ी या कृतिदेव टाइपिंग में भी पूछें। बातचीत पूरी फ़ाइल को यूनिकोड में भी बदल सकती है।"),
+ ]),
  # ------------------------------------------------------------------ 15
  dict(id="keys", icon="⌨️", en="Quick keys", hi="त्वरित कुंजियाँ", blocks=[
   ("keys", [("Ctrl + K", "Search every action", "हर सुविधा खोजें"),
