@@ -15,9 +15,10 @@
   var STOP = {}; ('a an the of in on at to for from by with and or is are was were be been do does did can could will would should it its this that these those my our your their me we you they them i what which who whom how why when where whether any some all each every per than then there here as about into over under between among if not no yes please show tell give find me us get want need like using use used also more most much many very just only own words ' +
     'सबसे अधिक ज़्यादा ज्यादा कम किस का की के है हैं था थे थी को से में पर और या क्या कौन कैसे कितना कितने कितनी क्यों यह वह ये वे मेरे हमारे ने भी तो ही कि जो').split(' ').forEach(function (w) { if (w) STOP[w] = 1; });
   var KEEP = { 'no': 1, 'yes': 1 };
+  Object.keys(STOP).forEach(function (w) { if (/[ऀ-ॿ]/.test(w)) STOP[stem(w)] = 1; });
   function stem(w) { if (w.length > 3 && /[ऀ-ॿ]/.test(w)) return w.replace(/[ािीुूेैोौंँ]+$/, ''); if (w.length > 5 && /ies$/.test(w)) return w.slice(0, -3) + 'y'; if (w.length > 5 && /(ing|ed)$/.test(w)) return w.replace(/(ing|ed)$/, ''); if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1); return w; }
   A.words = function (t) { t = s(t); if (/[ऀ-ॿ]/.test(t) && t.normalize) t = t.normalize('NFD').replace(/\u093C/g, '').normalize('NFC'); return t.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).filter(Boolean); };
-  var SYN = [['gpa', 'grade', 'marks', 'अंक'], ['hour', 'hr', 'time', 'duration', 'usage', 'घंटे', 'घंटा'], ['burnout', 'burn', 'exhaustion', 'exhausted', 'tired', 'stress', 'थकान', 'बर्नआउट'], ['skill', 'ability', 'competence', 'कौशल'], ['paid', 'premium', 'subscription', 'pay', 'भुगतान'],
+  var SYN = [['amount', 'राशि', 'रकम', 'खर्च', 'खर्चा', 'पैसा', 'पैसे', 'money', 'spend', 'spent', 'spending', 'expense', 'expenditure', 'earn', 'earns', 'earning', 'revenue', 'billing'], ['gpa', 'grade', 'marks', 'अंक'], ['hour', 'hr', 'time', 'duration', 'usage', 'घंटे', 'घंटा'], ['burnout', 'burn', 'exhaustion', 'exhausted', 'tired', 'stress', 'थकान', 'बर्नआउट'], ['skill', 'ability', 'competence', 'कौशल'], ['paid', 'premium', 'subscription', 'pay', 'भुगतान'],
     ['major', 'course', 'subject', 'stream', 'branch', 'विषय'], ['year', 'class', 'वर्ष'], ['salary', 'pay', 'income', 'wage', 'वेतन'], ['age', 'आयु', 'उम्र'], ['price', 'cost', 'rate', 'कीमत'], ['sale', 'revenue', 'turnover', 'बिक्री'], ['rating', 'review', 'stars', 'रेटिंग'], ['city', 'town', 'शहर'], ['gender', 'sex', 'लिंग'], ['loudness', 'loud', 'louder', 'loudest', 'volume'], ['duration', 'length', 'long', 'longer'], ['tempo', 'speed', 'bpm', 'faster', 'slower'], ['energy', 'energetic'], ['dance', 'danceability', 'danceable']];
   var SYNOF = {}; SYN.forEach(function (g, i) { g.forEach(function (w) { (SYNOF[stem(w)] = SYNOF[stem(w)] || []).push(i); }); });
   function syn(a, b) { var x = SYNOF[a], y = SYNOF[b]; return !!(x && y && x.some(function (i) { return y.indexOf(i) >= 0; })); }
@@ -97,18 +98,21 @@
     agg: /\b(average|mean|typical|total|sum|median|avg)\b|औसत|कुल|योग|माध्यिका/i,
     distinct: /\b(different|distinct|unique|separate)\b|अलग/i,
     count: /\bhow many\b|\bnumber of\b|\bcount\b|\b(share|percentage|percent|proportion|fraction|%)\s+of\s+(the\s+)?(rows|records|entries|people|persons|cases|applicants|customers|students|employees|accounts|months)\b|कितने|कितनी|गिनती/i,
-    trend: /\btrend|over time|monthly|per month|by month|over the years|timeline|रुझान|समय के साथ|ट्रेंड/i,
+    trend: /\btrend|over time|monthly|per month|by month|\bmonth by\b|each month|every month|month\s*-?\s*wise|over the years|timeline|रुझान|समय के साथ|ट्रेंड|महीने के अनुसार|महीनेवार|माहवार|मासिक|हर महीने|हर माह|प्रति माह/i,
     dist: /\bspread\b|\bdistribution\b|\bhistogram\b|how are .* distributed|वितरण|फैलाव/i,
     corr: /\bcorrelat|\brelationship\b|\brelated\b|\bgo together\b|\bconnected\b|\blink between\b|सहसंबंध|संबंध/i,
     change: /\b(improv(e|ed|es|ement)?|gain(s|ed)?|grew|grow|progress|how much .*chang|what chang|chang(e|ed) in|before and after)\b|पहले और बाद|सुधार|बदलाव/i,
     by: /\b(by|per|for each|in each|across|wise)\b|-wise|\bवार\b|के अनुसार|हर/i
   };
+  // words that name the rows themselves: “how many patients” counts rows even when a column is called Patient_Type
+  var ROWNOUN = /^(row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case)\w*$/;
   var BAD = /^(high|yes|true|1|severe|bad|fail|failed|churn|churned|default|defaulted|positive|critical|poor|late|dropout|risk|y)$/i;
   function pickValue(col, hint) { if (hint) return hint; var v = (col.vals || []).filter(function (x) { return BAD.test(x); })[0]; return v || null; }
   function sayList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
 
   A.parse = function (question, headers, rows, cat) {
     var q = s(question).trim(), hi = /[ऀ-ॿ]/.test(q); cat = cat || A.catalog(headers, rows);
+    if (/कितन[ाीे]/.test(q) && RX.agg.test(q) && !/गिनती|how many|\bcount\b|number of/i.test(q)) q = q.replace(/कितन[ाीे]/g, ' ').replace(/\s+/g, ' ').trim();
     var qw = A.words(q).map(stem).filter(function (w) { return !STOP[w] || KEEP[w]; });
     var res = { q: q, intent: null, conf: 0, cols: [], alt: [], hi: hi };
     if (!q) return res;
@@ -210,7 +214,7 @@
     // ---- distribution
     if (RX.dist.test(q) && nums.length) return done({ intent: 'dist', x: nums[0].i, conf: 0.85, say: 'You want to see how “' + nums[0].name + '” is spread.' });
     // ---- how many different … (distinct values of a column)
-    var plainMany = RX.count.test(q) && !RX.by.test(q) && !RX.distinct.test(q) && !vcols.length && !/\b(rows?|records?|entries|people|persons|cases|applicants?|bills?|students?)\b|पंक्ति|प्रविष्टि|बिल|रिकॉर्ड/i.test(q) && named.length && (named[0].c.cat || (named[0].c.p && !named[0].c.numeric && !named[0].c.p.unique)) && !/\b(empty|blank|missing)\b|खाली|रिक्त/i.test(q);
+    var plainMany = RX.count.test(q) && !RX.by.test(q) && !RX.distinct.test(q) && !vcols.length && named.length && !((named[0].toks || []).length && named[0].toks.every(function (k) { return ROWNOUN.test(qw[k] || ""); })) && !/\b(rows?|records?|entries|people|persons|cases|applicants?|bills?|students?)\b|पंक्ति|प्रविष्टि|बिल|रिकॉर्ड/i.test(q) && named.length && (named[0].c.cat || (named[0].c.p && !named[0].c.numeric && !named[0].c.p.unique)) && !/\b(empty|blank|missing)\b|खाली|रिक्त/i.test(q);
     if ((RX.distinct.test(q) && RX.count.test(q)) || plainMany) {
       var dcol = plainMany ? named.slice().sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; })[0] : named.filter(function (x) { return !valOf(x.c); }).sort(byPos)[0];
       if (!dcol) return done({ intent: 'none', conf: 0, say: 'I could not tell which column to count the different values of. Say its name, for example “how many different ' + (cat[0] ? cat[0].name : 'ID') + '”.' });
@@ -225,7 +229,8 @@
     }
     // ---- counts
     if (RX.count.test(q)) {
-      var gb = cats.filter(function (c) { return !valOf(c); })[0] || gcols[0], fv = vcols, cm = RX.contain.exec(q), wcond = null;
+      var cover = function (c) { var n = named.filter(function (x) { return x.c === c; })[0]; return n ? n.cover : 0; };
+      var gb = cats.filter(function (c) { return !valOf(c); }).sort(function (a, b) { return cover(b) - cover(a); })[0] || gcols[0], fv = vcols, cm = RX.contain.exec(q), wcond = null;
       var same = /\b(equal|equals|same|identical|match)\b|बराबर|समान|एक जैसे/i.test(q), mm = named.filter(function (x) { return x.c.measure || x.c.numeric; }).sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; }).slice(0, 2).sort(byPos);
       if (same && mm.length === 2 && !fv.length) {                                                // “in how many rows is the maximum price equal to the minimum price”
         used[mm[0].c.name.toLowerCase()] = 1;
@@ -238,7 +243,8 @@
 
       if (RX.by.test(q) && gb) return done({ intent: 'count_by', x: gb.i, conf: 0.85, say: 'You want to count rows for each “' + gb.name + '”.' });
       var GEN = /^(row|record|entry|entrie|people|person|case|applic|applicant|application|total|number|count|file|data|line|item|there|exist|exists|tabl|sheet|column|one|everyone|everybody|customer|client|member|student|employee|worker)\w*$/;
-      var left = A.words(q).map(stem).filter(function (w) { return !STOP[w] && !GEN.test(w) && !/^\d+$/.test(w) && !used[w] && !named.some(function (x) { return x.c.words.indexOf(w) >= 0; }) && !/^(count|different|distinct|unique)$/.test(w); });
+      var GENH = /^(पंक्ति|रिकॉर्ड|रिकार्ड|प्रविष्टि|एंट्री|लोग|व्यक्ति|आवेदन|मामल|प्रकरण|संख्य|कुल)/;
+      var left = A.words(q).map(stem).filter(function (w) { return !STOP[w] && !GEN.test(w) && !GENH.test(w) && !/^\d+$/.test(w) && !used[w] && !named.some(function (x) { return x.c.words.indexOf(w) >= 0; }) && !/^(count|different|distinct|unique)$/.test(w); });
       if (!fv.length && !wcond && left.length) return done({ intent: 'none', conf: 0, say: 'I could not match “' + left.slice(0, 3).join(' ') + '” to a column or a value of this file, so I did not count anything.' });
       var cc = fv.map(function (v) { return { col: v.col, value: v.value }; }).concat(wcond ? [wcond] : []), parts = fv.map(function (v) { return '“' + headers[v.col] + '” = “' + v.value + '”'; }).concat(wcond ? ['“' + headers[wcond.col] + '” contains the word “' + wcond.value + '”'] : []);
       return done({ intent: 'count', conds: cc, conf: 0.85, say: parts.length ? 'You want to count the rows where ' + parts.join(' and ') + '.' : 'You want to count the rows.' });

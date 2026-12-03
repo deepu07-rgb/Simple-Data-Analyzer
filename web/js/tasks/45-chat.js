@@ -26,7 +26,7 @@
     if (C.ctx && C.ctx.sig === sig()) return Promise.resolve(C.ctx);
     if (!big() && !U.hasData()) return Promise.reject(new Error(T('Open a file first — then ask me anything about it.', 'पहले फ़ाइल खोलें — फिर उसके बारे में कुछ भी पूछें।')));
     var make = function (H, R) {
-      var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat) }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; return C.ctx; };
+      var cat = A.catalog(H, R), fin = function () { C.ctx = { sig: sig(), H: H, R: R, big: big(), cat: cat, dict: HI.fileDict(H, cat) }; if (C.typer) C.typer.setDict(C.ctx.dict); C.last = null; C.lastAgent = null; return C.ctx; };
       if (!big()) return Promise.resolve(fin());
       var ids = cat.filter(function (c) { return c.catOk && c.p.distinct >= 2; }).map(function (c) { return c.i; }).slice(0, 60);
       return STL.bigCharts.values(ids).then(function (V) { A.refine(cat, V); return fin(); }).catch(fin);
@@ -117,7 +117,7 @@
     '.ch-card .prj-h{display:flex;align-items:center;gap:6px;margin:-2px 0 6px}.ch-card .prj-h b{font-size:13px;color:#6d5bd0;flex:1}' +
     '.ch-big{font-size:26px;font-weight:800;color:#0f766e;margin:4px 0}.ch-say{font-size:12px;color:var(--text-muted,#64748b)}.ch-used{font-size:11.5px;color:var(--text-muted,#64748b);margin-top:6px;border-top:1px dashed var(--border,#e2e8f0);padding-top:5px}' +
     '.ch-card .prj-h .dl-btn{font-size:12px!important;padding:3px 9px!important;height:auto!important;line-height:1.4!important;margin:0!important}' +
-    '.ch-ai{color:#b45309}.ch-head-line{font-weight:700;margin:4px 0}.ch-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ch-acts .tb-btn{font-size:12px}' +
+    '.ch-ai{color:#b45309}.ch-steps{margin:6px 0 4px 18px;padding:0;font-size:13px}.ch-steps li{margin:2px 0}.ch-ok{color:#0f766e;font-weight:700;align-self:center}.ch-danger{background:#b91c1c!important;border-color:#b91c1c!important}.ch-head-line{font-weight:700;margin:4px 0}.ch-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ch-acts .tb-btn{font-size:12px}' +
     '.ch-chart{height:280px;margin-top:6px}.ch-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}.ch-tbl td,.ch-tbl th{border-bottom:1px solid var(--border,#eef2f7);padding:4px 6px;text-align:left}.ch-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}' +
     '#chatFoot{border-top:1px solid var(--border,#e2e8f0);padding:8px 10px 10px;background:var(--card-bg,#fff)}#chatRow{display:flex;gap:6px;align-items:flex-end}' +
     '#chatIn{flex:1;resize:none;min-height:42px;max-height:120px;border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:10px;font:15px/1.4 inherit;background:var(--bg-primary,#fff);color:inherit;font-family:inherit}' +
@@ -195,7 +195,10 @@
       (u.ai ? '<br><span class="ch-ai">🤖 ' + T('Read by the local AI model (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' s). Please check this is what you meant — the numbers below are still counted by the app from your rows.', 'स्थानीय AI मॉडल ने पढ़ा (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' सेकंड)। जाँच लें कि आपका यही मतलब था — नीचे की संख्याएँ फिर भी ऐप ने आपकी पंक्तियों से गिनी हैं।') + '</span>' : '') + '</div>';
   }
   function answer(q, ctx, pre) {
-    var u = pre || C.understand(q, ctx), I = u.res, title = q.length > 60 ? q.slice(0, 57) + '…' : q;
+    var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
+    // an instruction that does something to the table ("colour column D blue where …") goes to the agent
+    if (!pre && STL.agent) { var plan = STL.agent.read(q, ctx); if (plan.ok && (plan.command || C.lastAgent && follows(plan))) return agentAnswer(q, ctx, plan, title0); }
+    var u = pre || C.understand(q, ctx), I = u.res, title = title0;
     // a follow-up that only changes the drawing
     if (u.base && u.type) return drawGrouped(ctx, u.base.res, u, title, u.type);
     if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
@@ -300,11 +303,20 @@
       return { name: c.name, kind: c.p.date ? 'date' : num ? 'number' : 'category', values: (c.vals || []).slice(0, 40) };
     });
   }
-  C.ai.read = function (q, ctx) {
+  C.ai.body = function (q, ctx) {
     var hints = [];
     if (/[a-z]/i.test(q)) try { (HI.hinglish(q, ctx.H, ctx.cat).subs || []).forEach(function (x) { hints.push(x.from + ' = ' + x.to); }); } catch (e) { /* hints only help */ }
-    return fetch('/api/ai/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, columns: aiCols(ctx), hints: hints.join(', ') }) })
+    return { question: q, columns: aiCols(ctx), hints: hints.join(', ') };
+  };
+  C.ai.read = function (q, ctx) {
+    return fetch('/api/ai/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(C.ai.body(q, ctx)) })
       .then(function (r) { return r.json(); }).then(function (r) { if (r.error) throw new Error(r.error); return r; });
+  };
+  // every column of the plan is one the question mentions (by name, a synonym or one of its values); a trend may use the date column
+  C.ai.grounded = function (p, rres, ctx) {
+    var ok = {}; (rres && rres.cols || []).forEach(function (n) { ok[n] = 1; }); (rres && rres.vals || []).forEach(function (v) { if (ctx.H[v.col] != null) ok[ctx.H[v.col]] = 1; });
+    var need = [p.measure, p.intent === 'trend' ? null : p.by].concat((p.filters || []).map(function (f) { return f.column; }));
+    return need.every(function (c) { return c == null || ok[c]; });
   };
   C.ai.toIntent = function (ctx, p) {
     var ix = function (n) { return n == null ? -1 : ctx.H.indexOf(n); }, m = ix(p.measure), b = ix(p.by);
@@ -332,9 +344,87 @@
     return C.ai.read(q, ctx).then(function (r) {
       card.remove();
       if (!r.plan || r.plan.intent === 'none') return notUnderstood(q, ctx, u, title, T('The local AI model could not read it either' + (r.problems && r.problems.length ? ' (' + r.problems.join('; ') + ')' : '') + '.', 'स्थानीय AI मॉडल भी इसे नहीं पढ़ सका।'));
-      var I = C.ai.toIntent(ctx, r.plan);
-      return answer(q, ctx, { res: I, nq: q, read: null, follow: false, type: wantType(q), ai: r });
+      var I = C.ai.toIntent(ctx, r.plan), pre = { res: I, nq: q, read: null, follow: false, type: wantType(q), ai: r };
+      if (C.ai.grounded(r.plan, u.res, ctx)) return answer(q, ctx, pre);
+      // the model chose a column the question does not mention: ask before answering
+      var c2 = addCard(title, '<div>🤖 ' + T('I am not sure I read this right. Did you mean:', 'मुझे पक्का नहीं कि मैंने सही पढ़ा। क्या आपका मतलब है:') + '</div><div class="ch-head-line">' + esc(I.say) + '</div>' +
+        '<div class="ch-acts"><button class="tb-btn primary" data-yes="1">✔ ' + T('Yes, show it', 'हाँ, दिखाएँ') + '</button><button class="tb-btn" data-nope="1">' + T('No', 'नहीं') + '</button></div>');
+      c2.querySelector('[data-yes]').onclick = function () { c2.querySelector('.ch-acts').remove(); answer(q, ctx, pre); };
+      c2.querySelector('[data-nope]').onclick = function () { c2.querySelector('.ch-acts').innerHTML = '<span class="ch-say">' + T('Then please name the column, for example: ', 'तब कृपया कॉलम का नाम लिखें, जैसे: ') + esc(ctx.H.slice(0, 4).join(', ')) + '</span>'; };
+      scrollDown(); return Promise.resolve();
     }).catch(function (e) { card.remove(); return notUnderstood(q, ctx, u, title, T('The local AI model is not working: ', 'स्थानीय AI मॉडल नहीं चल रहा: ') + e.message); });
+  }
+
+
+  // ------------------------------------------------------------ the agent: instructions that change the table
+  // Read -> shown back in words with the real numbers and a few matching rows -> "Do it" -> one Undo step.
+  var AG = STL.agent, ACTS = ['color', 'bold', 'filter', 'delete', 'flag', 'set', 'download', 'clear'];   // a follow-up may reuse the last rows for these
+  function follows(plan) { return plan.conds.length === 0 && plan.scope.kind === 'all' && !plan.lets.length && ACTS.indexOf(plan.action.kind) >= 0; }
+  function stepsHtml(steps) { return '<ol class="ch-steps">' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }
+  function sampleHtml(ctx, plan, res, order) {
+    if (!res.hits.length) return '';
+    var pos = {}; order.forEach(function (ri, k) { pos[ri] = k + 1; });
+    var cols = []; plan.lets.forEach(function (l) { cols.push(l.col); }); plan.conds.forEach(function (c) { if (c.col != null) cols.push(c.col); if (c.col2 != null) cols.push(c.col2); });
+    (plan.action.cols || []).forEach(function (c) { cols.push(c); }); cols = cols.filter(function (c, i) { return c != null && c < ctx.H.length && cols.indexOf(c) === i; }).slice(0, 4);
+    if (!cols.length) cols = ctx.H.map(function (_, i) { return i; }).slice(0, 4);
+    var rows = res.hits.slice(0, 5).map(function (ri) { return '<tr><td>' + pos[ri] + '</td>' + cols.map(function (c) { return '<td>' + esc(ctx.R[ri][c]) + '</td>'; }).join('') + '</tr>'; }).join('');
+    return '<table class="ch-tbl"><tr><th>' + T('Row', 'पंक्ति') + '</th>' + cols.map(function (c) { return '<th>' + AG.letter(c) + ' · ' + esc(ctx.H[c]) + '</th>'; }).join('') + '</tr>' + rows + '</table>' +
+      (res.hits.length > 5 ? '<div class="ch-say">' + T('… and ' + fmt(res.hits.length - 5) + ' more', '… और ' + fmt(res.hits.length - 5)) + '</div>' : '');
+  }
+  function agentAnswer(q, ctx, plan, title) {
+    if (ctx.big) {
+      addCard(title, '<div>' + T('This file is open in Large File mode (' + fmt(BIG.total) + ' rows): it is read through the engine and cannot be coloured or edited cell by cell.', 'यह फ़ाइल बड़ी फ़ाइल मोड में खुली है (' + fmt(BIG.total) + ' पंक्तियाँ): इसे इंजन से पढ़ा जाता है, सेल-दर-सेल रंगा या बदला नहीं जा सकता।') + '</div><div class="ch-say" style="margin-top:6px">' +
+        T('Ask questions about it here (totals, counts, “by …”), or filter it in the Large File view and use “Open in table” for a part of it — then I can colour and edit that part.', 'यहाँ प्रश्न पूछें (कुल, गिनती, “… के अनुसार”), या बड़ी फ़ाइल दृश्य में फ़िल्टर करके उसका एक हिस्सा “तालिका में खोलें” — फिर मैं उस हिस्से को रंग और बदल सकता हूँ।') + '</div>');
+      return Promise.resolve();
+    }
+    var C2 = { H: ctx.H, R: ctx.R, cat: ctx.cat, view: AG.view() }, hi = isHi();
+    if (C.lastAgent && follows(plan)) { var b = C.lastAgent.plan; plan = Object.assign({}, b, { action: plan.action, text: q }); if (!plan.action.cols && !plan.action.row) { if (b.action.cols) plan.action.cols = b.action.cols; else plan.action.row = true; } plan.followed = true; }
+    var probs = AG.check(plan, C2);
+    if (probs.length) {
+      var c0 = addCard(title, '<div>' + T('I understood this much:', 'मैं इतना समझा:') + '</div>' + stepsHtml(AG.describe(plan, C2, null, hi)) +
+        '<div class="big-err">' + T('I still need to know: ', 'मुझे अभी यह जानना है: ') + esc(probs.join('; ')) + '. ' + T('Nothing was changed.', 'कुछ नहीं बदला गया।') + '</div>' +
+        '<div class="ch-say" style="margin-top:6px">' + T('For example: ', 'उदाहरण: ') + '<i>' + esc(T('take the first 100 rows, average of column I, and where column E is above that colour column D blue', 'पहली 100 पंक्तियों में कॉलम I का औसत निकालो और जहाँ कॉलम E उससे अधिक हो वहाँ कॉलम D को नीला करो')) + '</i></div>');
+      wire(c0); return Promise.resolve();
+    }
+    var order = AG.order(), res = AG.evaluate(plan, C2, order), steps = AG.describe(plan, C2, res, hi), kind = plan.action.kind;
+    var head = '<div>' + (plan.followed ? '<i>' + T('Same rows as your last instruction.', 'आपके पिछले निर्देश वाली पंक्तियाँ।') + '</i> ' : '') + (AG.changes(plan) ? T('Here is what I will do:', 'मैं यह करूँगा:') : T('Here is what I worked out:', 'मैंने यह निकाला:')) + '</div>' + stepsHtml(steps);
+    if (!AG.changes(plan)) {
+      var big = kind === 'report' && res.lets.length ? res.lets.map(function (l) { return '<div class="ch-head-line">' + esc((hi ? { avg: 'औसत', sum: 'कुल', max: 'अधिकतम', min: 'न्यूनतम', median: 'माध्यिका' } : { avg: 'Average', sum: 'Total', max: 'Highest', min: 'Lowest', median: 'Median' })[l.fn] + ' — ' + AG.letter(l.col) + ' · ' + ctx.H[l.col]) + '</div><div class="ch-big">' + num2(l.value) + '</div>'; }).join('')
+        : '<div class="ch-big">' + fmt(res.hits.length) + T(' rows', ' पंक्तियाँ') + ' <small>(' + T('of ', '/ ') + fmt(res.rows.length) + ')</small></div>';
+      var c1 = addCard(title, head + big + (kind === 'count' ? sampleHtml(ctx, plan, res, order) : '') +
+        '<div class="ch-acts">' + (res.hits.length && plan.conds.length ? chip(T('Show only these rows', 'केवल ये पंक्तियाँ दिखाएँ'), 'show only them') + chip(T('Colour them yellow', 'इन्हें पीला करें'), 'colour them yellow') : '') + '</div>');
+      if (STL.dl && STL.dl.attach) STL.dl.attach(c1, title); wire(c1); C.lastAgent = { plan: plan }; scrollDown(); return Promise.resolve();
+    }
+    if (!res.hits.length && kind !== 'sort' && kind !== 'clear') {
+      var c2 = addCard(title, head + '<div class="big-err">' + T('No row matches, so nothing was changed.', 'कोई पंक्ति मेल नहीं खाती, इसलिए कुछ नहीं बदला।') + '</div>'); wire(c2); return Promise.resolve();
+    }
+    var danger = kind === 'delete', card = addCard(title, head + sampleHtml(ctx, plan, res, order) +
+      (danger ? '<div class="big-err">' + T(fmt(res.hits.length) + ' rows will be removed from the table. You can undo it.', fmt(res.hits.length) + ' पंक्तियाँ तालिका से हटेंगी। आप इसे पूर्ववत (Undo) कर सकते हैं।') + '</div>' : '') +
+      '<div class="ch-acts"><button class="tb-btn primary' + (danger ? ' ch-danger' : '') + '" data-do="1">✔ ' + T('Do it', 'करें') + '</button><button class="tb-btn" data-no="1">' + T('Cancel', 'रद्द करें') + '</button></div>');
+    C.lastAgent = { plan: plan };
+    card.querySelector('[data-no]').onclick = function () { card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">' + T('Cancelled — nothing was changed.', 'रद्द — कुछ नहीं बदला।') + '</span>'; };
+    card.querySelector('[data-do]').onclick = function () {
+      var acts = card.querySelector('.ch-acts');
+      try {
+        // the table may have changed since the preview: work it out again on what is there now
+        var C3 = { H: headers, R: rawData, cat: ctx.cat }, o2 = AG.order(), r2 = AG.evaluate(plan, C3, o2);
+        if (kind === 'download') { AG.download(r2.hits, title); acts.innerHTML = '<span class="ch-say">⬇ ' + T('The Excel file is being made.', 'एक्सेल फ़ाइल बन रही है।') + '</span>'; return; }
+        var out = AG.apply(plan, C3, r2);
+        var what = { color: T(fmt(out.changed) + ' cells coloured', fmt(out.changed) + ' सेल रंगे गए'), bold: T(fmt(out.changed) + ' cells made bold', fmt(out.changed) + ' सेल मोटे किए'), clear: T(fmt(out.changed) + ' cell formats removed', fmt(out.changed) + ' सेल का रंग/bold हटाया'),
+          set: T(fmt(out.changed) + ' cells written', fmt(out.changed) + ' सेल में लिखा'), flag: T('Column “' + out.name + '” added (' + fmt(out.changed) + ' rows marked)', 'कॉलम “' + out.name + '” जोड़ा (' + fmt(out.changed) + ' पंक्तियाँ चिह्नित)'),
+          calc: T('Column “' + out.name + '” added (' + fmt(out.changed) + ' rows)', 'कॉलम “' + out.name + '” जोड़ा (' + fmt(out.changed) + ' पंक्तियाँ)'),
+          delete: T(fmt(out.changed) + ' rows deleted', fmt(out.changed) + ' पंक्तियाँ हटाई गईं'), filter: T('Showing ' + fmt(out.changed) + ' rows', fmt(out.changed) + ' पंक्तियाँ दिख रही हैं'), sort: T('Table sorted', 'तालिका क्रम में लगाई') }[kind];
+        acts.innerHTML = '<span class="ch-ok">✔ ' + esc(what) + '</span><button class="tb-btn" data-undo="1">↶ ' + T('Undo', 'पूर्ववत') + '</button>' +
+          (['color', 'bold', 'set', 'flag', 'calc'].indexOf(kind) >= 0 ? '<button class="tb-btn" data-xl="1">⬇ ' + T('Excel with these changes', 'इन बदलावों के साथ एक्सेल') + '</button>' : '') +
+          (kind === 'filter' ? '<button class="tb-btn" data-all="1">' + T('Show all rows again', 'सभी पंक्तियाँ फिर दिखाएँ') + '</button>' : (r2.hits.length && kind !== 'delete' && kind !== 'sort' ? chip(T('Show only these rows', 'केवल ये पंक्तियाँ दिखाएँ'), 'show only them') : ''));
+        acts.querySelector('[data-undo]').onclick = function () { if (typeof undoAction === 'function') undoAction(); acts.innerHTML = '<span class="ch-say">↶ ' + T('Undone.', 'पूर्ववत किया।') + '</span>'; };
+        var xl = acts.querySelector('[data-xl]'); if (xl) xl.onclick = function () { if (typeof showExportExcelDialog === 'function') showExportExcelDialog(); };
+        var al = acts.querySelector('[data-all]'); if (al) al.onclick = function () { filteredData = null; renderTable(); try { updateStatus(); } catch (e) { /* status */ } al.remove(); };
+        wire(card);
+      } catch (e) { acts.innerHTML = '<div class="big-err">' + esc(e.message) + '</div>'; }
+    };
+    scrollDown();
+    return Promise.resolve();
   }
 
   // ------------------------------------------------------------ entry points

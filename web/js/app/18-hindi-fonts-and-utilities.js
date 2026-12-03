@@ -29,6 +29,7 @@ function autoSave() {
   try {
     const state = {
       headers, rawData, colTypes, cfRules, activeFilters, validationRules, cellFonts, cellFormulaMeta,
+      cellBgColor, cellFontColor, cellBold,
       documentName: document.getElementById('documentName')?.textContent || 'Untitled Analysis',
       ddView:  (window.DD && DD.workspace) ? DD.workspace.view  : 'sheet',
       ddNodes: (window.DD && DD.workspace) ? DD.workspace.nodes : [],

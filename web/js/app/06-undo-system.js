@@ -83,6 +83,7 @@ function saveState() {
   try {
     const state = {
       headers, rawData, colTypes, cfRules, activeFilters, validationRules, cellFonts, cellFormulaMeta,
+      cellBgColor, cellFontColor, cellBold,
       documentName: document.getElementById('documentName')?.textContent || 'Untitled Analysis',
       ddView:  (window.DD && DD.workspace) ? DD.workspace.view  : 'sheet',
       ddNodes: (window.DD && DD.workspace) ? DD.workspace.nodes : [],
@@ -110,6 +111,7 @@ function loadState() {
     validationRules = s.validationRules || [];
     cellFonts = s.cellFonts || {};
     cellFormulaMeta = s.cellFormulaMeta || {};
+    cellBgColor = s.cellBgColor || {}; cellFontColor = s.cellFontColor || {}; cellBold = s.cellBold || {};
     if (s.documentName) document.getElementById('documentName').textContent = s.documentName;
     filteredData = null;
     showTable();
@@ -383,6 +385,8 @@ function importData(data) {
     return; 
   }
   pushUndo();
+  // the same rows coming back with a column added (a task) keep their cell colours; a different file starts clean
+  const _oldH = headers, _oldFirst = rawData[0], _oldN = rawData.length;
   headers = data[0].map((h, i) => (h != null && String(h).trim() !== '') ? String(h).trim() : ('Column ' + (i + 1)));
   rawData = data.slice(1).filter(r => Array.isArray(r) && r.some(c => c !== '' && c != null));
   const maxCols = headers.length;
@@ -403,6 +407,8 @@ function importData(data) {
   selectionMode = 'cell';
   cellFormulaMeta = {};
   colWidths = {};
+  const _sameRows = _oldN === rawData.length && _oldH.length && _oldH.every((h, i) => headers[i] === h) && (!_oldFirst || _oldFirst.every((v, i) => String(v) === rawData[0][i]));
+  if (!_sameRows) { cellFonts = {}; cellBold = {}; cellItalic = {}; cellUnderline = {}; cellFontSize = {}; cellFontColor = {}; cellBgColor = {}; cellAlignments = {}; cellWraps = {}; cellNumFormats = {}; cellComments = {}; mergedCells = []; }
   if (typeof hiddenCols !== 'undefined') hiddenCols.clear();
   populatePanelSelects();
   showTable();

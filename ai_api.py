@@ -71,7 +71,8 @@ def _load():
             raise RuntimeError("No model file found. Put a .gguf model in the 'models' folder.")
         from llama_cpp import Llama
         t0 = time.time()
-        threads = max(1, min(8, (os.cpu_count() or 4)))
+        # leave one core for the browser: llama.cpp slows down sharply when its threads have to wait for a busy core
+        threads = int(os.environ.get("STELLURA_AI_THREADS") or max(1, min(8, (os.cpu_count() or 4) - 1)))
         _state["llm"] = Llama(model_path=str(p), n_ctx=4096, n_threads=threads, n_batch=256,
                               verbose=False, use_mmap=True)
         _state["path"], _state["load_s"], _state["error"] = str(p), round(time.time() - t0, 1), None

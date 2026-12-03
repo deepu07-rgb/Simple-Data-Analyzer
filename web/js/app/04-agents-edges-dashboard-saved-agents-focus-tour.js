@@ -2152,6 +2152,7 @@ function tryAutoLoad() {
         activeFilters = s.activeFilters || [];
         validationRules = s.validationRules || [];
         cellFormulaMeta = s.cellFormulaMeta || {};
+        cellBgColor = s.cellBgColor || {}; cellFontColor = s.cellFontColor || {}; cellBold = s.cellBold || {};
         if (s.documentName) document.getElementById('documentName').textContent = s.documentName;
         showTable();
         toast('Previous session restored', 'info');

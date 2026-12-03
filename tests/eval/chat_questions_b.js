@@ -1,0 +1,61 @@
+// A second held-out set, written after the rules were improved using the first set, and not used to change them.
+// Same format as chat_questions.js: [question, intent, measure, by, fn, filters].
+const SCHOOL = {   // Hindi headers
+  headers: ['विद्यालय', 'कक्षा', 'लिंग', 'अंक', 'शुल्क', 'परीक्षा_तिथि'],
+  make(i) { const S = ['राजकीय विद्यालय', 'आदर्श विद्यालय', 'कन्या विद्यालय'], K = ['छठी', 'सातवीं', 'आठवीं'], m = String(1 + ((i * 3) % 12)).padStart(2, '0');
+    return [S[i % 3], K[(i * 5) % 3], i % 2 ? 'बालिका' : 'बालक', String(20 + (i * 17) % 80), String(500 + (i * 53) % 1500), `2024-${m}-${String(1 + i % 28).padStart(2, '0')}`]; },
+  qs: [
+    ['औसत अंक कितने हैं', 'agg', 'अंक', null, 'avg', {}],
+    ['कुल शुल्क कितना है', 'agg', 'शुल्क', null, 'sum', {}],
+    ['कन्या विद्यालय का औसत अंक', 'agg', 'अंक', null, 'avg', { 'विद्यालय': 'कन्या विद्यालय' }],
+    ['बालिकाओं की कितनी पंक्तियाँ हैं', 'count', null, null, null, { 'लिंग': 'बालिका' }],
+    ['हर कक्षा के औसत अंक', 'agg_by', 'अंक', 'कक्षा', 'avg', {}],
+    ['विद्यालय के अनुसार कुल शुल्क', 'agg_by', 'शुल्क', 'विद्यालय', 'sum', {}],
+    ['किस विद्यालय के औसत अंक सबसे अधिक हैं', 'top', 'अंक', 'विद्यालय', 'avg', {}],
+    ['हर लिंग में कितने छात्र हैं', 'count_by', null, 'लिंग', null, {}],
+    ['महीने के अनुसार कुल शुल्क', 'trend', 'शुल्क', 'परीक्षा_तिथि', 'sum', {}],
+    ['अंकों का फैलाव', 'dist', 'अंक', null, null, {}],
+    ['आठवीं कक्षा में बालकों के औसत अंक', 'agg', 'अंक', null, 'avg', { 'कक्षा': 'आठवीं', 'लिंग': 'बालक' }],
+    ['ausat ank kitne hain', 'agg', 'अंक', null, 'avg', {}],
+    ['kul shulk batao', 'agg', 'शुल्क', null, 'sum', {}],
+    ['har kaksha ke ausat ank', 'agg_by', 'अंक', 'कक्षा', 'avg', {}],
+    ['kis vidyalay ka shulk sabse kam hai', 'top', 'शुल्क', 'विद्यालय', 'sum', {}],
+    ['balikaon ki ginti', 'count', null, null, null, { 'लिंग': 'बालिका' }],
+    ['vidyalay wise kul shulk', 'agg_by', 'शुल्क', 'विद्यालय', 'sum', {}],
+    ['har mahine kitni fees aayi', 'trend', 'शुल्क', 'परीक्षा_तिथि', 'sum', {}],
+    ['kitne alag vidyalay hain', 'distinct', null, 'विद्यालय', null, {}],
+    ['kya ank aur shulk me sambandh hai', 'corr', 'शुल्क', 'अंक', null, {}],
+    ['मौसम कैसा रहेगा', 'none'],
+  ],
+};
+const SHOP = {
+  headers: ['Shop', 'Category', 'Payment_Mode', 'Sales', 'Units', 'Discount', 'Bill_Date'],
+  make(i) { const S = ['North Store', 'South Store', 'Online'], C = ['Grocery', 'Clothing', 'Electronics', 'Toys'], P = ['Cash', 'UPI', 'Card'], m = String(1 + ((i * 7) % 12)).padStart(2, '0');
+    return [S[i % 3], C[(i * 3) % 4], P[(i * 5) % 3], String(200 + (i * 211) % 9000), String(1 + (i * 7) % 20), String((i * 3) % 30), `2025-${m}-${String(1 + i % 28).padStart(2, '0')}`]; },
+  qs: [
+    ['total sales', 'agg', 'Sales', null, 'sum', {}],
+    ['average discount', 'agg', 'Discount', null, 'avg', {}],
+    ['total sales of the Online shop', 'agg', 'Sales', null, 'sum', { Shop: 'Online' }],
+    ['how many UPI bills', 'count', null, null, null, { Payment_Mode: 'UPI' }],
+    ['sales by category', 'agg_by', 'Sales', 'Category', 'sum', {}],
+    ['average units per shop', 'agg_by', 'Units', 'Shop', 'avg', {}],
+    ['which category sells the most', 'top', 'Sales', 'Category', 'sum', {}],
+    ['which payment mode has the lowest total sales', 'top', 'Sales', 'Payment_Mode', 'sum', {}],
+    ['number of bills for each payment mode', 'count_by', null, 'Payment_Mode', null, {}],
+    ['monthly sales', 'trend', 'Sales', 'Bill_Date', 'sum', {}],
+    ['how are discounts spread', 'dist', 'Discount', null, null, {}],
+    ['does discount go with sales', 'corr', 'Sales', 'Discount', null, {}],
+    ['total units of electronics sold in cash', 'agg', 'Units', null, 'sum', { Category: 'Electronics', Payment_Mode: 'Cash' }],
+    ['how many different categories', 'distinct', null, 'Category', null, {}],
+    ['how much did we earn from toys', 'agg', 'Sales', null, 'sum', { Category: 'Toys' }],
+    ['kul sales kitni hui', 'agg', 'Sales', null, 'sum', {}],
+    ['har shop ki total sales', 'agg_by', 'Sales', 'Shop', 'sum', {}],
+    ['sabse zyada sales kis category me hui', 'top', 'Sales', 'Category', 'sum', {}],
+    ['UPI se kitne bill bane', 'count', null, null, null, { Payment_Mode: 'UPI' }],
+    ['mahine ke hisab se sales', 'trend', 'Sales', 'Bill_Date', 'sum', {}],
+    ['grocery ka ausat discount', 'agg', 'Discount', null, 'avg', { Category: 'Grocery' }],
+    ['who is the prime minister', 'none'],
+    ['tell me a joke', 'none'],
+  ],
+};
+module.exports = { HINDI: SCHOOL, ENGLISH: SHOP };
