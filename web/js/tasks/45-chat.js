@@ -272,6 +272,7 @@
     }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
+  C.api = { answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); } };   // for the dashboard commands (49-chat-dashboard.js)
   function usedLine(ctx, n, conds, cols, extra) {
     var bits = [];
     if (n !== null && n !== undefined) bits.push(T(fmt(n) + ' rows', fmt(n) + ' पंक्तियाँ') + (ctx.big ? T(' (every row of the file)', ' (फ़ाइल की हर पंक्ति)') : ''));
@@ -289,6 +290,7 @@
   function answer(q, ctx, pre, noDays) {
     var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
     // an instruction that does something to the table ("colour column D blue where …") goes to the agent
+    var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
     var plan = !pre && STL.agent ? STL.agent.read(q, ctx) : null;
     // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
     var dq0 = !pre && !noDays && !/\b(add|create|insert|new|naya|nayi|jodo)\b|जोड़ो|नया/i.test(q) && /\b(average|avg|mean|median|total|max|maximum|min|minimum|how long|by|wise|per|each)\b|औसत|कुल|अनुसार|वार/i.test(q) ? daysQuestion(q, ctx) : null;
