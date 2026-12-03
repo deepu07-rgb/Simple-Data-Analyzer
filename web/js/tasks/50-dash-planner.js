@@ -13,7 +13,9 @@
   var CH = STL.charts, T = U.T, P = STL.dashPlan = {};
   function norm(x) { return String(x == null ? '' : x).toLowerCase().replace(/[_\-\/]+/g, ' ').replace(/[^a-z0-9ऀ-ॿ ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   var STOP = /^(a|an|the|of|for|on|in|by|and|or|with|to|from|my|me|us|our|this|that|these|those|about|please|dashboard|board|analysis|analyse|analyze|report|overview|summary|make|build|create|prepare|show|give|need|want|full|complete|good|best|nice|simple|detailed|whole|all|data|file|insights?|trends?|view|page|chart|charts|graph|graphs|per|each|every|wise)$/i;
+  var ROWN = /^(trips?|rides?|orders?|transactions?|visits?|tickets?|bookings?|complaints?|claims?|incidents?|rows?|records?|entries|entry|cases?|customers?|people|persons?|students?|patients?|applications?|applicants?|accounts?|items?|sales|calls?|requests?)$/i;
   function tokens(text) { return norm(text).split(' ').filter(function (w) { return w.length >= 3 && !STOP.test(w); }); }
+  function measureTokens(text) { return tokens(text).filter(function (w) { return !ROWN.test(w); }); }   // “credit card trips” counts trips; it does not choose trip_distance as the number
   function stem(w) { return w.replace(/(ies)$/, 'y').replace(/(es|s)$/, ''); }
   // columns whose name the text talks about ("tips" -> tip_amount, "payment" -> payment_type), best match first
   P.findCols = function (ctx, text, only) {
@@ -93,7 +95,7 @@
   // the main number of a file is the money / quantity people care about, not a small surcharge or an almost-empty column
   var MONEY = /\b(fare|amount|price|revenue|sales?|sale|cost|income|salary|wage|profit|spend|spent|payment|paid|expenditure|budget|marks?|score|quantity|qty|units?|production|area|yield|turnover|value|total)\b/, MINOR = /\b(tax|fee|fees|surcharge|toll|tolls|tip|tips|extra|mta|improvement|congestion|airport|discount|rate|ratio|pct|percent|lat|lon|latitude|longitude)\b/;
   function mainFirst(nums, focus) {
-    var asked = focus ? tokens(focus).map(stem) : [];
+    var asked = focus ? measureTokens(focus).map(stem) : [];
     var sc = function (p) { var n = norm(p.name), s = 0, ws = n.split(' ').map(stem); if (asked.some(function (t) { return ws.indexOf(t) >= 0; })) s += 5; if (MONEY.test(n)) s += 2; if (MINOR.test(n)) s -= 2; if (p.zeroPct > 0.5) s -= 3; return s; };
     return nums.map(function (p, i) { return { p: p, i: i, s: sc(p) }; }).sort(function (a, b) { return b.s - a.s || a.i - b.i; }).map(function (x) { return x.p; });
   }
@@ -107,7 +109,7 @@
     // the focus: values become filters, a measure becomes the main number, a category the main grouping
     var vals = focus ? P.findValues(ctx, focus) : [];
     vals.forEach(function (v) { filters.push(v); });
-    var fm = focus ? P.findCols(ctx, focus, function (c) { return nums.some(function (p) { return p.index === c.i; }); }) : [];
+    var fm = focus ? P.findCols(ctx, measureTokens(focus).join(' '), function (c) { return nums.some(function (p) { return p.index === c.i; }); }) : [];
     var fd = focus ? P.findCols(ctx, focus, function (c) { return cats.some(function (p) { return p.index === c.i; }) && !vals.some(function (v) { return v.col === c.i; }); }) : [];
     var n1 = fm.length ? byIdx[fm[0].i] : nums[0], n2 = nums.filter(function (p) { return !n1 || p.index !== n1.index; })[0];
     var catsOrdered = fd.length ? [byIdx[fd[0].i]].concat(cats.filter(function (p) { return p.index !== fd[0].i; })) : cats.filter(function (p) { return !vals.some(function (v) { return v.col === p.index; }); });

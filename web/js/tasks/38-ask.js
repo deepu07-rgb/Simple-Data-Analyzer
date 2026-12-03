@@ -160,6 +160,9 @@
     named.sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; });
     // two numbers share a word (“total fare amount”: total_amount, fare_amount): the one the question names better wins
     named = named.filter(function (y, yi) { return !named.some(function (x, xi) { return xi < yi && x.phrase && !y.phrase && x.sc >= y.sc && x.c.measure && y.c.measure && (x.toks || []).some(function (k) { return (y.toks || []).indexOf(k) >= 0; }); }); });
+    // “total fare by payment type”: “total” asks for a sum; it must not pick total_amount over fare_amount when another number is named by a real word
+    var AGGTOK = /^(total|sum|average|avg|mean|median|max|maximum|min|minimum|count|number|overall|net|gross)$/i;
+    named = named.filter(function (y) { return !(y.c.measure && y.toks && y.toks.length && y.toks.every(function (k) { return AGGTOK.test(qw[k] || ''); }) && named.some(function (x) { return x !== y && x.c.measure && (x.toks || []).some(function (k) { return !AGGTOK.test(qw[k] || ''); }); })); });
     var hasPair = STL.derive ? STL.derive.pairs(headers, STL.charts.profile(headers, rows, rows.slice(0, 3000).map(function (_, i) { return i; }))) : [], alts = [];
     // "GPA" matches both Pre_ and Post_: unless the question says pre / before, the end of the pair is meant
     hasPair.forEach(function (pr) { var a = named.filter(function (x) { return x.c.i === pr.after; })[0], b = named.filter(function (x) { return x.c.i === pr.before; })[0]; if (a && b && a.sc >= b.sc) { named = named.filter(function (x) { return x !== b; }); alts.push({ col: b.c, word: qw[b.pos] }); } });

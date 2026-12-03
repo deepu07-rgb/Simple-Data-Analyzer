@@ -24,3 +24,7 @@ test('“trips by hour” and “by weekday” are time-of-day / weekday trends'
   const h = ask('how many trips by hour'); assert.equal(h.intent, 'trend'); assert.match(JSON.stringify(h), /hour/);
   const w = ask('average fare amount by weekday'); assert.equal(w.intent, 'trend'); assert.match(JSON.stringify(w), /weekday/);
 });
+test('“total fare by payment type”: total is the sum, the number is fare_amount, not total_amount', () => {
+  const r = ask('total fare by payment type'); assert.equal(HD[r.y], 'fare_amount'); assert.equal(HD[r.x], 'payment_type');
+  const r2 = ask('total amount by payment type'); assert.equal(HD[r2.y], 'total_amount');
+});
