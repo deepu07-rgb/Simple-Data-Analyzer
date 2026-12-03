@@ -107,7 +107,9 @@
     var numeric = nn > 0 && np / nn >= 0.8 && code / nn < 0.3 && !serial;
     var coord = numeric && NAME_COORD.test(s(header).trim()), idLike = numeric && allInt && idName && nd2 > nn * 0.5;
     // a short list of whole numbers (price range 1-4, a country code, a 1-5 grade) is a label, not an amount
-    var lowInt = numeric && allInt && nd2 <= 12 && nn >= 20 && !coord;
+    // ...but money is money even when it takes few values: fixed pension amounts (1000, 1500), fees, salary steps
+    var moneyName = /amount|amt\b|salary|wage|pay\b|pension|price|cost|fee|fees|fine|rs\b|inr|₹|value|budget|grant|income|expense|spend|revenue|sales|turnover|total|sum|राशि|वेतन|रकम|शुल्क|मूल्य|कीमत|भुगतान|भत्ता|पेंशन|बजट|आय|व्यय|खर्च|jkf'k|osru|Hkqxrku/i.test(s(header));
+    var lowInt = numeric && allInt && nd2 <= 12 && nn >= 20 && !coord && !(moneyName && max >= 100);
     // "North Indian, Chinese": a text column whose comma-separated items repeat a lot is a LIST of tags, not one value
     var list = !numeric && nn > 0 && listy / nn >= 0.25 && itemTotal > 0 && itemDistinct / itemTotal < 0.25 && itemDistinct <= 400;
     // a share between 0 and 1 (danceability 0.76): to be averaged, never added up. A number with a few huge values (streams): best looked at on a log scale.

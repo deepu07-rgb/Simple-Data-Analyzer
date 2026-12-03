@@ -2775,6 +2775,8 @@ def _open_browser():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()   # the AI model runs in its own process (also in the packaged .exe)
     print()
     print("  +------------------------------------------------------+")
     print("  |   Stellura (स्टेल्यूरा) v2.3 - Backend          |")

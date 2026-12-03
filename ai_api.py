@@ -62,21 +62,98 @@ def _runtime_ok():
         return False
 
 
+N_CTX = 4096
+
+
+def _threads():
+    # leave one core for the browser: llama.cpp slows down sharply when its threads have to wait for a busy core
+    return int(os.environ.get("STELLURA_AI_THREADS") or max(1, min(8, (os.cpu_count() or 4) - 1)))
+
+
+def _serve(conn, path, threads):
+    """Runs in its own process: loads the model once and answers requests. If llama.cpp aborts,
+    only this process dies; the app keeps running and starts a new one for the next question."""
+    from llama_cpp import Llama
+    llm = Llama(model_path=path, n_ctx=N_CTX, n_threads=threads, n_batch=256, verbose=False, use_mmap=True)
+    conn.send({"ready": True})
+    while True:
+        try:
+            req = conn.recv()
+        except EOFError:
+            return
+        try:
+            if req.get("op") == "count":
+                conn.send({"n": len(llm.tokenize(req["text"].encode("utf-8"), add_bos=True, special=True))})
+                continue
+            out = llm.create_chat_completion(messages=req["messages"],
+                                             response_format={"type": "json_object", "schema": req["schema"]},
+                                             temperature=0.0, max_tokens=req["max_tokens"])
+            conn.send({"text": out["choices"][0]["message"]["content"] or "{}"})
+        except Exception as e:  # a normal error is sent back; an abort kills the process (handled by the caller)
+            conn.send({"error": str(e)})
+
+
+class _Worker:
+    def __init__(self):
+        self.proc = self.conn = self.path = None
+
+    def alive(self):
+        return self.proc is not None and self.proc.is_alive()
+
+    def start(self, path):
+        import multiprocessing as mp
+        self.stop()
+        ctx = mp.get_context("spawn")            # the same on Windows and Linux
+        a, b = ctx.Pipe()
+        self.proc = ctx.Process(target=_serve, args=(b, str(path), _threads()), daemon=True)
+        self.proc.start()
+        self.conn, self.path = a, str(path)
+        if not self.conn.poll(300):
+            self.stop()
+            raise RuntimeError("The AI model took too long to load.")
+        try:
+            self.conn.recv()
+        except EOFError:
+            self.stop()
+            raise RuntimeError("The AI model could not be loaded (the model file may be damaged or not supported).")
+
+    def stop(self):
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        self.proc = self.conn = None
+
+    def ask(self, req, timeout=180):
+        self.conn.send(req)
+        if not self.conn.poll(timeout):
+            self.stop()
+            raise RuntimeError("The AI model did not answer in time.")
+        try:
+            out = self.conn.recv()
+        except EOFError:
+            self.stop()
+            raise RuntimeError("The AI model stopped while reading this question; it will be restarted for the next one.")
+        if "error" in out:
+            raise RuntimeError(out["error"])
+        return out
+
+
+_worker = _Worker()
+
+
 def _load():
     with _lock:
         p = model_path()
-        if _state["llm"] is not None and _state["path"] == str(p):
-            return _state["llm"]
         if p is None:
             raise RuntimeError("No model file found. Put a .gguf model in the 'models' folder.")
-        from llama_cpp import Llama
+        if _worker.alive() and _worker.path == str(p):
+            return _worker
         t0 = time.time()
-        # leave one core for the browser: llama.cpp slows down sharply when its threads have to wait for a busy core
-        threads = int(os.environ.get("STELLURA_AI_THREADS") or max(1, min(8, (os.cpu_count() or 4) - 1)))
-        _state["llm"] = Llama(model_path=str(p), n_ctx=4096, n_threads=threads, n_batch=256,
-                              verbose=False, use_mmap=True)
-        _state["path"], _state["load_s"], _state["error"] = str(p), round(time.time() - t0, 1), None
-        return _state["llm"]
+        _worker.start(p)
+        _state["llm"], _state["path"], _state["load_s"], _state["error"] = True, str(p), round(time.time() - t0, 1), None
+        return _worker
 
 
 # --------------------------------------------------------------------------- prompt and plan
@@ -130,10 +207,10 @@ def _norm(s):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s)).strip().lower()
 
 
-def _table_text(cols):
+def _table_text(cols, per_col=40):
     lines = []
     for c in cols:
-        vals = [str(v) for v in (c.get("values") or [])][:40]
+        vals = [str(v) for v in (c.get("values") or [])][:per_col]
         k = c.get("kind") or "category"
         lines.append(f'- "{c["name"]}" ({k})' + (": " + " | ".join(vals) if vals else ""))
     return "\n".join(lines)
@@ -192,26 +269,39 @@ SHOTS = [
 ]
 
 
-def _user_msg(cols, question, hints):
-    u = "Table columns:\n" + _table_text(cols) + "\n\nQuestion: " + question.strip()
+def _user_msg(cols, question, hints, per_col=40):
+    u = "Table columns:\n" + _table_text(cols, per_col) + "\n\nQuestion: " + question.strip()
     if hints:
         u += "\nWords already matched to the table: " + hints
     return u
 
 
-def read_question(question, cols, max_tokens=160, hints=None):
-    llm = _load()
+def _messages(cols, question, hints, per_col, shots):
     msgs = [{"role": "system", "content": SYSTEM}]
-    for q, h, a in SHOTS:
+    for q, h, a in SHOTS[:shots]:
         msgs += [{"role": "user", "content": _user_msg(SHOT_COLS, q, h)},
                  {"role": "assistant", "content": json.dumps(a, ensure_ascii=False)}]
-    msgs.append({"role": "user", "content": _user_msg(cols, question, hints)})
+    msgs.append({"role": "user", "content": _user_msg(cols, question, hints, per_col)})
+    return msgs
+
+
+def _fit(w, cols, question, hints, max_tokens):
+    """The prompt must fit the model's window with room for the answer; a too-long prompt used to crash llama.cpp.
+    Fewer example values per column first, then fewer worked examples."""
+    budget = N_CTX - max_tokens - 96
+    for per_col, shots in ((24, len(SHOTS)), (12, len(SHOTS)), (6, len(SHOTS)), (6, 3), (3, 2), (0, 1)):
+        msgs = _messages(cols, question, hints, per_col, shots)
+        text = "\n".join(m["content"] for m in msgs) + "\n" * (2 * len(msgs))
+        if w.ask({"op": "count", "text": text})["n"] * 1.05 + 20 * len(msgs) <= budget:
+            return msgs
+    raise RuntimeError("This file has too many columns for the AI model to read at once.")
+
+
+def read_question(question, cols, max_tokens=160, hints=None):
+    w = _load()
+    msgs = _fit(w, cols, question, hints, max_tokens)
     t0 = time.time()
-    out = llm.create_chat_completion(
-        messages=msgs,
-        response_format={"type": "json_object", "schema": _schema(cols)},
-        temperature=0.0, max_tokens=max_tokens)
-    text = out["choices"][0]["message"]["content"] or "{}"
+    text = w.ask({"messages": msgs, "schema": _schema(cols), "max_tokens": max_tokens})["text"]
     try:
         raw = json.loads(text)
     except Exception:
@@ -227,7 +317,7 @@ def ai_status():
     p = model_path()
     return jsonify({"available": bool(p) and _runtime_ok(), "model": p.name if p else None,
                     "size_mb": round(p.stat().st_size / 1048576) if p else None,
-                    "loaded": _state["llm"] is not None, "runtime": _runtime_ok(), "error": _state["error"]})
+                    "loaded": _worker.alive(), "runtime": _runtime_ok(), "error": _state["error"]})
 
 
 @bp.route("/api/ai/read", methods=["POST"])

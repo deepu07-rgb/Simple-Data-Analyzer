@@ -133,7 +133,10 @@
     return { kind: 'all' };
   };
 
+  var UNFILTER = /\b(show|bring\s+back|display)\s+(?:me\s+)?(?:all|every|the\s+whole|the\s+full)\s*(?:the\s+)?(?:rows?|data|table|file|records?)?(?:\s+again)?\b|\b(clear|remove|reset|cancel|undo|hatao|hata\s*do)\s+(?:the\s+|all\s+)?(?:filters?|filtering)\b|\bfilters?\s+(hatao|hata\s*do|clear|remove|band\s+karo)\b|\b(sab|saari|sari|sabhi|poori|puri)\s+(?:rows?|panktiyan|panktiya|data|file|table)?\s*(?:wapas\s+)?(dikhao|dikha\s*do)\b|सभी\s*(?:पंक्तियाँ|पंक्तियां|रिकॉर्ड|डेटा)?\s*(?:वापस\s*)?दिखा|सारी\s*(?:पंक्तियाँ|पंक्तियां)?\s*दिखा|फ़िल्टर\s*हटा|फिल्टर\s*हटा/i;
+  AG.UNFILTER = UNFILTER;
   function actionOf(t, low) {
+    if (UNFILTER.test(t)) return { kind: 'unfilter' };
     if (/\b(remove|clear|hatao|hata\s+do|mita\s*do|undo)\b.{0,25}\b(highlight|colou?rs?|formatting|rang)\b|रंग\s*(?:हटा|मिटा)/i.test(t)) return { kind: 'clear' };
     if (/\b(delete|remove|drop|erase|hatao|hata\s*do|mitao|mita\s*do)\b|हटाओ|हटा\s*दो|हटाएँ|मिटाओ|मिटा\s*दो/i.test(t)) return { kind: 'delete' };
     if (/\b(sort|arrange|order\s+by|kram\s+me|kram\s+se|tartib)\b|क्रम\s*(?:में|से)|छाँटो/i.test(t)) return { kind: 'sort', dir: /\b(desc|descending|largest\s+first|highest\s+first|bade\s+se\s+chhota|ghatte|zyada\s+se\s+kam)\b|घटते|बड़े\s*से\s*छोटे/i.test(t) ? 'desc' : 'asc' };
@@ -170,6 +173,35 @@
     return null;
   }
 
+  // "add a column Age Group with below 18, 18 to 59 and 60 and above" / "आयु के समूह: 18 से कम, 18-59, 60 और अधिक"
+  function readBands(t, raw, refs, ctx) {
+    if (!/\b(group|groups|band|bands|bucket|buckets|categor(?:y|ies)|ranges?|class(?:es)?|slabs?|varg|samooh|samuh|shreni)\b|समूह|श्रेणी|वर्ग|स्लैब/i.test(t)) return null;
+    var N = '(\\d[\\d,]*(?:\\.\\d+)?)', specs = [], taken = [];
+    var pats = [
+      [new RegExp(N + '\\s*(?:to|-|–|se|से|till|tak)\\s*' + N + '(?!\\s*(?:%|percent))', 'gi'), function (m) { return { lo: +m[1].replace(/,/g, ''), hi: +m[2].replace(/,/g, '') }; }],
+      [new RegExp('(?:below|under|less\\s+than|upto|up\\s+to|<)\\s*' + N, 'gi'), function (m) { return /up\s*to/i.test(m[0]) ? { lo: null, hi: +m[1].replace(/,/g, '') } : { lo: null, hi: +m[1].replace(/,/g, ''), hiEx: true }; }],
+      [new RegExp(N + '\\s*(?:se|से)\\s*(?:kam|कम|neeche|नीचे)', 'gi'), function (m) { return { lo: null, hi: +m[1].replace(/,/g, ''), hiEx: true }; }],
+      [new RegExp(N + '\\s*(?:\\+|and\\s+above|and\\s+over|or\\s+more|and\\s+more|or\\s+above|aur\\s+(?:usse\\s+)?(?:zyada|adhik|upar)|और\\s*(?:उससे\\s*)?(?:अधिक|ज़्यादा|ज्यादा|ऊपर))', 'gi'), function (m) { return { lo: +m[1].replace(/,/g, ''), hi: null }; }],
+      [new RegExp('(?:above|over|more\\s+than|>)\\s*' + N, 'gi'), function (m) { return { lo: +m[1].replace(/,/g, ''), hi: null, loEx: true }; }],
+      [new RegExp(N + '\\s*(?:se|से)\\s*(?:zyada|jyada|adhik|upar|ज़्यादा|ज्यादा|अधिक|ऊपर)', 'gi'), function (m) { return { lo: +m[1].replace(/,/g, ''), hi: null, loEx: true }; }]
+    ];
+    pats.forEach(function (pt) { var m; pt[0].lastIndex = 0; while ((m = pt[0].exec(t))) { var a = m.index, b = a + m[0].length; if (taken.some(function (x) { return a < x[1] && b > x[0]; })) continue; taken.push([a, b]); var sp = pt[1](m); sp.at = a; specs.push(sp); } });
+    if (specs.length < 2) return null;
+    specs.sort(function (x, y) { var a = x.lo == null ? -Infinity : x.lo, b = y.lo == null ? -Infinity : y.lo; return a - b || x.at - y.at; });
+    var hi = /[ऀ-ॿ]/.test(raw), fmtN = function (x) { return String(x); };
+    specs.forEach(function (b) {
+      b.label = b.lo == null ? (hi ? fmtN(b.hi) + (b.hiEx ? ' से कम' : ' तक') : (b.hiEx ? 'Below ' : 'Up to ') + fmtN(b.hi))
+        : b.hi == null ? (hi ? fmtN(b.lo) + (b.loEx ? ' से अधिक' : ' और अधिक') : (b.loEx ? 'Above ' + fmtN(b.lo) : fmtN(b.lo) + ' and above'))
+        : fmtN(b.lo) + '–' + fmtN(b.hi);
+    });
+    var numRef = refs.filter(function (r) { var c = ctx.cat && ctx.cat[r.col]; return c ? c.numeric : true; })[0];
+    var nm = /\b(?:column|col|kolam)\s+(?:called\s+|named\s+)?"?([A-Za-z\u0900-\u097F][\w\u0900-\u097F ]{0,30}?)"?\s*(?:with|having|for|:|=|using|by|from|banao|jodo|where)\b/i.exec(raw) || /\b(?:called|named)\s+"?([^",.;:]{1,30}?)"?\s*(?:with|having|for|:|=|using|by|from|$)/i.exec(raw) || /"([^"]{1,40})"/.exec(raw);
+    var dflt = numRef && ctx.H ? s(ctx.H[numRef.col]) + (hi ? ' समूह' : ' group') : null;
+    return { kind: 'band', col: numRef ? numRef.col : null, bands: specs.map(function (b) { return { lo: b.lo, hi: b.hi, loEx: !!b.loEx, hiEx: !!b.hiEx, label: b.label }; }), name: nm ? nm[1].trim() : dflt, refAt: numRef ? numRef.at : null, spans: taken };
+  }
+  // "days between Applied_On and Sanctioned_On", "Sanctioned_On minus Applied_On" (two dates): the number of days
+  function isDateCol(ctx, c) { var k = ctx.cat && ctx.cat[c]; return !!(k && k.date); }
+
   // Read one instruction. ctx = { H, R, cat } (cat: STL.ask catalog, optional; used for values like "Pending")
   AG.read = function (text, ctx) {
     var H = ctx.H, raw = asciiDigits(s(text)).replace(/[“”"']/g, function (c) { return c === "'" ? "'" : '"'; });
@@ -182,8 +214,17 @@
     // quoted text is a value, not a column or a keyword
     var quoted = []; t = t.replace(/"([^"]{1,80})"/g, function (m0, q) { quoted.push(q); return '"' + Array(q.length + 1).join(' ') + '"'; });
     var low = t.toLowerCase(), refs = AG.refs(t, H), used = {};
-    var action = actionOf(t, low), calc = readCalc(t, raw, refs);
-    if (calc) { action = calc.action; calc.refs.forEach(function (r) { used[r.at] = 'calc'; }); t = blank(t, calc.span[0], calc.span[1]); }
+    var action = actionOf(t, low), calc = null, band = action && action.kind === 'unfilter' ? null : readBands(t, raw, refs, ctx);
+    if (band) { action = band; if (band.refAt != null) used[band.refAt] = 'calc'; band.spans.forEach(function (sp) { t = blank(t, sp[0], sp[1]); }); delete band.spans; }
+    else if (!action || action.kind !== 'unfilter') calc = readCalc(t, raw, refs);
+    var dm = !band && /\b(?:days?|din)\s+(?:between|from|beech|bich)\b|के\s*बीच\s*(?:के\s*)?दिन|\bdays?\s+(?:taken|to)\b/i.exec(t), dr = refs.filter(function (r) { return isDateCol(ctx, r.col); });
+    if (dm && dr.length >= 2 && !calc) calc = { action: { kind: 'calc', a: dr[1].col, op: 'sub', b: { col: dr[0].col }, days: true, name: null }, refs: [dr[0], dr[1]], span: [Math.min(dm.index, dr[0].at), dr[1].end] };
+    if (calc) {
+      if (calc.action.op === 'sub' && calc.action.b && calc.action.b.col != null && isDateCol(ctx, calc.action.a) && isDateCol(ctx, calc.action.b.col)) calc.action.days = true;
+      if (calc.action.days && !calc.action.name) { var dn = /\b(?:column|col)\s+(?:called\s+|named\s+)?"?([A-Za-z\u0900-\u097F][\w\u0900-\u097F]{0,30})"?\s*(?:=|with|as)/i.exec(raw); calc.action.name = dn ? dn[1] : 'Days'; }
+      if (!action || ['flag', 'set', 'count'].indexOf(action.kind) >= 0 || dm) action = calc.action;
+      calc.refs.forEach(function (r) { used[r.at] = 'calc'; }); t = blank(t, calc.span[0], calc.span[1]);
+    }
     var rowWord = /\b(whole|entire|full|poori|puri|sari|saari)\s+(rows?|lines?|pankti)\b|पूरी\s*(?:पंक्ति|लाइन|row)|\brows?\s+(?:in|me|ko)\b|\bthe\s+rows?\b|\b(highlight|colou?r|mark|bold)\s+(?:the\s+)?rows?\b|\brows?\s+(?:where|jahan|jinme|jisme)\b|पंक्तियों\s*को|पंक्ति\s*को|\b(them|those|these|unhe|unhein|unko|inhe|inhein|inko)\b|उन्हें|उनको|इन्हें|इनको/i.test(t);
 
     // 1. numbers to work out first: "average of column I", "column I का औसत"
@@ -214,12 +255,18 @@
           var cr = refs.filter(function (r) { return r.end <= a && a - r.end <= 40 && used[r.at] !== 'let'; }).pop() || refs.filter(function (r) { return r.end <= a && a - r.end <= 40; }).pop();
           col = cr ? cr.col : null; if (cr) used[cr.at] = used[cr.at] || 'cond';
           var rest = t.slice(b), mn = /^\s*(?:rs\.?|₹|inr)?\s*(-?\d[\d,]*(?:\.\d+)?)/i.exec(rest), r2 = refs.filter(function (r) { return r.at >= b && r.at - b <= 14; })[0];
-          if (mn) value = +mn[1].replace(/,/g, '');
+          if (mn) {
+            value = +mn[1].replace(/,/g, '');
+            var e2 = b + mn.index + mn[0].length, unit = /^\s*(?:years?|yrs?|saal|sal|varsh|वर्ष|साल|rs\.?|rupees?|रुपये|days?|din|दिन|months?|mahine|महीने|marks?|ank|अंक)?\s*(?:of|ki|ka|ke|की|का|के)?\s*(?:the\s+)?$/i;
+            var ra = refs.filter(function (r) { return r.at >= e2 && r.at - e2 <= 24 && unit.test(t.slice(e2, r.at)) && (!ctx.cat || !ctx.cat[r.col] || ctx.cat[r.col].numeric); })[0];
+            var crNum = cr && (!ctx.cat || !ctx.cat[cr.col] || ctx.cat[cr.col].numeric);
+            if (ra && (!cr || !crNum)) { if (cr && used[cr.at] === 'cond') delete used[cr.at]; col = ra.col; used[ra.at] = 'cond'; }
+          }
           else if (r2 && !REFWORD.test(rest)) { col2 = r2.col; used[r2.at] = 'cond2'; }
           else if (REFWORD.test(rest) || /\baverage\b|औसत/i.test(rest.slice(0, 20))) ref = true;
           else if (/^\s*"/.test(rest)) value = quoted.shift();
         } else {
-          var h0 = Math.max(0, a - 40), head = t.slice(h0, a), mp = /(-?\d[\d,]*(?:\.\d+)?)\s*$/.exec(head);
+          var h0 = Math.max(0, a - 40), head = t.slice(h0, a), mp = /(-?\d[\d,]*(?:\.\d+)?)\s*(?:years?|yrs?|saal|sal|varsh|वर्ष|साल|rs\.?|rupaye|rupees?|रुपये|din|days?|दिन|mahine|months?|महीने|ank|marks?|अंक)?\s*$/i.exec(head);
           if (mp) value = +mp[1].replace(/,/g, ''); else if (REFWORD_PRE.test(head)) ref = true;
           var crs = refs.filter(function (r) { return r.end <= a && used[r.at] !== 'let'; }), cr2 = crs.pop();
           if (cr2 && mp && cr2.end > h0 + head.lastIndexOf(mp[1])) cr2 = crs.pop();
@@ -274,8 +321,10 @@
       else { var cc = conds.filter(function (c) { return c.col != null; })[0]; if (cc) act.cols = [cc.col]; }
       if (rowWord && !tgt && act.kind !== 'sort' && act.kind !== 'set') { act.row = true; delete act.cols; }
     }
+    if (act.kind === 'sort' || act.kind === 'unfilter') lets = lets.filter(function (l) { return conds.some(function (c) { return c.ref === l.id; }); });
     if (act.kind === 'set') {
       var mv = quoted.length ? quoted.shift() : null;
+      if (mv == null) { var wm = /\b(?:write|put|enter|fill(?:\s+in)?|type)\s+(.{1,40}?)\s+(?:in|into|under|for)\s+(?:the\s+)?(?:column|col\b|cells?\b|[A-Za-z\u0900-\u097F_])/i.exec(raw) || /\b(?:me|mein|में)\s+(.{1,40}?)\s+(?:likho|likh\s+do|bharo|daalo|लिखो|लिख\s*दो|भरो|डालो)/i.exec(raw); if (wm) mv = wm[1].replace(/^["']|["']$/g, '').trim(); }
       if (mv == null) { var mm = /\b(?:to|as|with|=)\s+([^\s,.;]+)\s*$/i.exec(raw) || /\b(?:to|as|with|=)\s+([^\s,.;]+)/i.exec(raw); if (mm) mv = mm[1]; }
       act.value = mv;
     }
@@ -301,6 +350,7 @@
     if (a.kind === 'set') { if (!(a.cols && a.cols.length)) prob.push('which column to write in'); if (a.value == null || a.value === '') prob.push('what to write (put it in quotes, e.g. "Done")'); }
     if (a.kind === 'sort' && !(a.cols && a.cols.length)) prob.push('which column to sort by');
     if (a.kind === 'calc' && (a.a == null || !a.b)) prob.push('which two columns to calculate with');
+    if (a.kind === 'band' && (a.col == null || !(a.bands && a.bands.length >= 2))) prob.push('which number column and which groups (e.g. “below 18, 18 to 59, 60 and above”)');
     if (['delete', 'flag', 'filter', 'set'].indexOf(a.kind) >= 0 && !plan.conds.length && plan.scope.kind === 'all') prob.push('which rows (a condition such as “where column E is above 500”)');
     return prob;
   };
@@ -381,19 +431,29 @@
       sort: ['Sort the table by ' + tgt + (a.dir === 'desc' ? ', largest first' : ', smallest first'), 'तालिका को ' + tgt + ' से ' + (a.dir === 'desc' ? 'बड़े से छोटे' : 'छोटे से बड़े') + ' क्रम में लगाएँ'],
       download: ['Download those rows as an Excel file', 'उन पंक्तियों को एक्सेल फ़ाइल में डाउनलोड करें'],
       clear: ['Remove the colours and bold ' + (plan.conds.length || plan.scope.kind !== 'all' ? who : 'from the whole table'), (plan.conds.length || plan.scope.kind !== 'all' ? who : 'पूरी तालिका से') + ' रंग और bold हटाएँ'],
-      calc: (function () { var sym = { mul: '×', div: '÷', add: '+', sub: '−' }[a.op], rhs = a.b ? (a.b.col != null ? (hi ? colHi(H, a.b.col) : AG.colName(H, a.b.col)) : String(a.b.value)) : '?';
+      calc: (function () { if (a.days) return ['Add a column “' + (a.name || calcName(H, a)) + '” = days from ' + AG.colName(H, a.b.col) + ' to ' + AG.colName(H, a.a) + (plan.conds.length || plan.scope.kind !== 'all' ? ' ' + who : ' for every row'), 'नया कॉलम “' + (a.name || calcName(H, a)) + '” = ' + colHi(H, a.b.col) + ' से ' + colHi(H, a.a) + ' तक के दिन']; var sym = { mul: '×', div: '÷', add: '+', sub: '−' }[a.op], rhs = a.b ? (a.b.col != null ? (hi ? colHi(H, a.b.col) : AG.colName(H, a.b.col)) : String(a.b.value)) : '?';
         return ['Add a column “' + (a.name || calcName(H, a)) + '” = ' + AG.colName(H, a.a) + ' ' + sym + ' ' + rhs + (plan.conds.length || plan.scope.kind !== 'all' ? ' ' + who : ' for every row'), 'नया कॉलम “' + (a.name || calcName(H, a)) + '” = ' + colHi(H, a.a) + ' ' + sym + ' ' + rhs + (plan.conds.length || plan.scope.kind !== 'all' ? ' ' + who : ' (हर पंक्ति में)')]; })(),
       count: ['Count them (nothing is changed)', 'गिनें (कुछ नहीं बदलेगा)'],
+      unfilter: ['Show all rows of the table again (remove the filter)', 'तालिका की सभी पंक्तियाँ फिर से दिखाएँ (फ़िल्टर हटाएँ)'],
+      band: (function () { if (a.kind !== 'band') return ['', '']; var bl = (a.bands || []).map(function (b) { return '“' + b.label + '”'; }).join(', ');
+        return ['Add a column “' + (a.name || H[a.col] + ' group') + '” that puts each row of ' + AG.colName(H, a.col) + ' in a group: ' + bl, 'नया कॉलम “' + (a.name || H[a.col] + ' group') + '” जोड़ें जो ' + colHi(H, a.col) + ' के अनुसार हर पंक्ति को समूह में रखे: ' + bl]; })(),
       report: ['Show the result (nothing is changed)', 'परिणाम दिखाएँ (कुछ नहीं बदलेगा)']
     }[a.kind];
     if (act) steps.push(act[L]);
     return steps;
   };
   function calcName(H, a) { var sym = { mul: '×', div: '÷', add: '+', sub: '−' }[a.op]; return s(H[a.a]) + ' ' + sym + ' ' + (a.b && a.b.col != null ? s(H[a.b.col]) : a.b ? a.b.value : ''); }
+  function dms(v) { var P = STL.pend; if (v == null || String(v).trim() === '') return null; return P && P.parseDate ? P.parseDate(v, false) : null; }
   AG.calcValue = function (a, row) {
+    if (a.days) { var d1 = dms(row[a.a]), d2 = dms(row[a.b.col]); return d1 === null || d2 === null ? '' : String(Math.round((d1 - d2) / 864e5)); }
     var x = num(row[a.a]), y = a.b.col != null ? num(row[a.b.col]) : a.b.value; if (x === null || y === null) return '';
     var v = a.op === 'mul' ? x * y : a.op === 'div' ? (y === 0 ? null : x / y) : a.op === 'add' ? x + y : x - y;
     return v === null || !isFinite(v) ? '' : String(Math.round(v * 100) / 100);
+  };
+  AG.bandValue = function (a, row) {
+    var x = num(row[a.col]); if (x === null) return '';
+    for (var i = 0; i < a.bands.length; i++) { var b = a.bands[i]; if ((b.lo == null || x >= b.lo) && (b.hi == null || x <= b.hi)) return b.label; }
+    return '';
   };
   AG.changes = function (plan) { return ['count', 'report'].indexOf(plan.action.kind) < 0; };
 
@@ -463,10 +523,19 @@
       filteredData = null; out.changed = hits.length;
     } else if (a.kind === 'filter') {
       filteredData = hits.slice().sort(function (x, y) { return x - y; }); out.changed = hits.length;
+    } else if (a.kind === 'unfilter') {
+      out.changed = filteredData ? rawData.length - filteredData.length : 0; filteredData = null;
+      try { if (typeof activeFilters !== 'undefined') activeFilters = {}; } catch (e) { /* older builds */ }
+    } else if (a.kind === 'band') {
+      var bname = a.name || (H[a.col] + ' group'), k3 = 2; while (headers.indexOf(bname) >= 0) bname = (a.name || (H[a.col] + ' group')) + ' ' + k3++;
+      var tk = {}; hits.forEach(function (ri) { tk[ri] = 1; });
+      headers.push(bname); if (typeof colTypes !== 'undefined') colTypes.push('text');
+      rawData.forEach(function (r, ri) { r.push(tk[ri] ? AG.bandValue(a, r) : ''); });
+      out.changed = hits.length; out.newCol = headers.length - 1; out.name = bname;
     } else if (a.kind === 'sort') {
       sortCol = a.cols[0]; sortDir = a.dir === 'desc' ? 'desc' : 'asc';
     }
-    if (a.kind === 'flag' || a.kind === 'calc' || a.kind === 'delete') { showTable(); try { populatePanelSelects(); } catch (e) { /* panel lists are optional */ } }
+    if (a.kind === 'flag' || a.kind === 'calc' || a.kind === 'delete' || a.kind === 'band') { showTable(); try { populatePanelSelects(); } catch (e) { /* panel lists are optional */ } }
     else { try { renderTableHeader(); } catch (e) { /* header */ } renderTable(); try { updateStatus(); } catch (e) { /* status bar */ } }
     try { autoSave(); } catch (e) { /* storage full is reported by autoSave */ }
     if (STL.logStep) try { var d = AG.describe(plan, ctx, res, false), dh = AG.describe(plan, ctx, res, true); STL.logStep('agent', { en: 'Chat instruction', hi: 'बातचीत निर्देश' }, { en: d.join('; '), hi: dh.join('; ') }, { plan: JSON.parse(JSON.stringify(plan)) }); } catch (e) { /* the log is a help */ }

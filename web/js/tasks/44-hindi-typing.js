@@ -84,7 +84,7 @@
     if (/[ऀ-ॿ]/.test(w)) { w = w.normalize ? w.normalize('NFC') : w; for (var i = 0; i < w.length; i++) { var ch = w[i]; if (w[i + 1] === '़') { ch += '़'; i++; } if (DK[ch] !== undefined) out += DK[ch]; } }
     else {
       out = w.toLowerCase().replace(/chh|ch/g, 'c').replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/jh|z/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph|f/g, 'p').replace(/bh/g, 'b')
-        .replace(/sh/g, 's').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/[aeiouy]/g, '').replace(/[^a-z]/g, '');
+        .replace(/sh/g, 's').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/m(?=[pb])/g, 'n').replace(/[aeiouy]/g, '').replace(/[^a-z]/g, '');
       if (/^h/.test(out) === false) out = out.replace(/([kgcjtdpb])h/g, '$1');
     }
     return out.replace(/(.)\1+/g, '$1');
@@ -95,7 +95,7 @@
   H.dict = function (texts) {
     var byKey = {}, seen = {};
     (texts || []).forEach(function (t) { String(t == null ? '' : t).split(/[^ऀ-ॿ]+/).forEach(function (w) { if (w.length < 2 || seen[w]) return; seen[w] = 1; var k = H.key(w); if (k.length < 2) return; (byKey[k] = byKey[k] || []).push(w); }); });
-    return { byKey: byKey, size: Object.keys(seen).length };
+    return { byKey: byKey, words: seen, size: Object.keys(seen).length };
   };
   // the Devanagari words a word in English letters may be, best first: the file's own words, then the spelling by sound
   H.candidates = function (roman, dict) {
@@ -111,6 +111,8 @@
   // ------------------------------------------------------------ Hinglish questions -> words the question parser knows
   // [pattern, replacement]: applied in order to the lower-cased question; Devanagari phrasings that mean the same are included
   var HG = [
+    [/(\d[\d,.]*)\s*(saal|sal|varsh|baras|rupaye|rupay|rs|din|dino|mahine|वर्ष|साल|रुपये|दिन|महीने)?\s*(se|say|से)\s*(zyada|jyada|jada|ziada|zyaada|jyaada|adhik|upar|uper|oopar|badi|bada|bade|ज़्यादा|ज्यादा|अधिक|ऊपर|बड़ा|बड़ी|बड़े)(?![a-z])/g, ' above $1 '],
+    [/(\d[\d,.]*)\s*(saal|sal|varsh|baras|rupaye|rupay|rs|din|dino|mahine|वर्ष|साल|रुपये|दिन|महीने)?\s*(se|say|से)\s*(kam|kum|neeche|niche|chhota|chota|chhoti|choti|कम|नीचे|छोटा|छोटी)(?![a-z])/g, ' below $1 '],
     [/\bsab(se|si)\s+(zyada|jyada|jada|ziada|adhik|jyaada|zyaada|badha|bada|bade|badi|upar|uper|top)\b|सबसे\s+(ज़्यादा|ज्यादा|अधिक|बड़ा|बड़ी|बड़े)/g, ' highest '],
     [/\bsab(se|si)\s+(kam|chhota|chota|chhoti|choti|neeche|niche|kum)\b|सबसे\s+(कम|छोटा|छोटी|नीचे)/g, ' lowest '],
     [/\b(kitne|kitni|kitna|kitnay|kitney)\s+(alag|alag-alag|prakar|tarah)\b|कितने\s+(अलग|प्रकार)/g, ' how many different '],
@@ -160,13 +162,40 @@
   // a word that is itself Hinglish phrasing (asamanya, purvanuman, kitne …) is never taken for a name in the file
   var PHRASE = {};
   function isPhrase(w) { if (PHRASE[w] === undefined) PHRASE[w] = HG.some(function (p) { p[0].lastIndex = 0; var hit = p[0].test(' ' + w + ' '); p[0].lastIndex = 0; return hit; }); return PHRASE[w]; }
+  // words with the same meaning that office files use for the same column (umar / aayu, tarikh / tithi / dinank)
+  var SAME = [['आयु', 'उम्र', 'उमर', 'वय'], ['तिथि', 'दिनांक', 'तारीख', 'तारीख़'], ['जिला', 'ज़िला', 'जनपद'], ['राशि', 'रकम', 'रक़म'], ['वेतन', 'तनख्वाह', 'तनख़्वाह', 'पगार'],
+    ['स्थिति', 'हालत', 'स्टेटस'], ['पद', 'ओहदा'], ['विभाग', 'महकमा'], ['पुरुष', 'आदमी'], ['महिला', 'औरत', 'स्त्री']];
+  var SAME_LAT = { umar: 'उम्र', umr: 'उम्र', umra: 'उम्र', aayu: 'आयु', ayu: 'आयु', aayuu: 'आयु', tarikh: 'तारीख', tareekh: 'तारीख', tarik: 'तारीख', dinank: 'दिनांक', tithi: 'तिथि', tithee: 'तिथि',
+    rakam: 'रकम', raqam: 'रकम', tankhwah: 'तनख्वाह', tankha: 'तनख्वाह', pagar: 'पगार', vetan: 'वेतन', vetn: 'वेतन', halat: 'हालत', status: 'स्टेटस', janpad: 'जनपद', aadmi: 'आदमी', aurat: 'औरत' };
+  function sameIn(word, dict) {
+    if (dict.words[word]) return word;
+    for (var i = 0; i < SAME.length; i++) if (SAME[i].indexOf(word) >= 0) for (var j = 0; j < SAME[i].length; j++) if (dict.words[SAME[i][j]]) return SAME[i][j];
+    return null;
+  }
+  // the word of the open file that a word in English letters stands for, or null
+  H.fileWord = function (w, dict) {
+    if (!dict || !dict.size) return null;
+    var main = H.toDeva(w), alt = H.toDeva(w, true), hit = sameIn(main, dict) || sameIn(alt, dict);
+    if (hit) return hit;
+    if (SAME_LAT[w] && (hit = sameIn(SAME_LAT[w], dict))) return hit;
+    var k = H.key(w), list = k.length >= 2 ? dict.byKey[k] : null;
+    if (!list || !list.length) return null;
+    var endC = !/[aeiou]$/.test(w), tail = function (a) { return endC === /[\u093E-\u094C]$/.test(a) ? 0.5 : 0; };   // sweekrit = स्वीकृत, not स्वीकृति
+    var best = list.slice().sort(function (a, b) { return lev(main, a) + tail(a) - lev(main, b) - tail(b); })[0], d = lev(main, best);
+    // a close spelling, or the same four-plus consonants in order (sweekrit = स्वीकृत) — but a Hinglish phrasing word only when almost exact
+    var ok = d <= Math.max(1, Math.floor(best.length / 3)) || (k.length >= 4 && d <= Math.ceil(best.length / 2));
+    return ok && (!HINT.test(w) || d <= 1) ? best : null;
+  };
   H.hinglish = function (question, headers, cat) {
     var q0 = String(question || ''), subs = [], lat = latinWords(headers, cat), dict = H.fileDict(headers, cat), hasDeva = dict.size > 0;
     var q = ' ' + q0.toLowerCase().replace(/[?!।,]+/g, ' ') + ' ';
     // 1. names from the file first: a Hinglish word that is the sound of a Devanagari column name or value becomes that word
     q = q.replace(/[a-z]+/g, function (w) {
       if (lat[w] || w.length < 3) return w;
-      if (hasDeva && !isPhrase(w)) { var k = H.key(w), list = k.length >= 2 ? dict.byKey[k] : null; if (list && list.length) { var main = H.toDeva(w), best = list.slice().sort(function (a, b) { return lev(main, a) - lev(main, b); })[0], d = lev(main, best); if (d <= Math.max(1, Math.floor(best.length / 3)) && (!HINT.test(w) || d <= 1)) { subs.push({ from: w, to: best }); return best; } } }
+      if (hasDeva && !isPhrase(w)) {
+        var hit = H.fileWord(w, dict);
+        if (hit) { subs.push({ from: w, to: hit }); return hit; }
+      }
       return w;
     });
     // 2. Hinglish phrasing -> the parser's words (a word of the file is never touched: it has been replaced or is in Latin letters)

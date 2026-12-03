@@ -40,20 +40,24 @@
 
   // ------------------------------------------------------------ understanding: rules first (Hinglish -> parser words), with the last question for follow-ups
   var FOLLOW = /^\s*(and|aur|ab|sirf|only|just|what about|how about|for|usme|usmein|unme|unmein|isme|ismein|inme|inmein|phir|fir)\b|^\s*(केवल|सिर्फ़|सिर्फ|अब|और|इसमें|उसमें|इनमें|उनमें|फिर)/i;
-  var AS_TYPE = [[/\b(pie|donut|doughnut|gol|पाई)\b|पाई चार्ट|गोल/i, 'pie'], [/\b(line|rekha)\b|रेखा/i, 'line'], [/\b(bar|horizontal|pattी)\b|पट्टी/i, 'bar'], [/\b(column|khamba|vertical)\b|स्तंभ/i, 'column'], [/\btreemap\b/i, 'treemap'], [/\b(table|talika|list|soochi|suchi)\b|तालिका|सूची/i, 'table']];
+  var AS_TYPE = [[/\b100 ?%|\bpercent(age)? stacked\b/i, 'percentColumn'], [/\bstack(ed)?\b|स्टैक/i, 'stackedColumn'], [/\bheat ?map\b|हीटमैप/i, 'heatmap'], [/\b(donut|doughnut)\b|डोनट/i, 'donut'], [/\barea\b/i, 'area'],
+    [/\b(pie|gol|पाई)\b|पाई चार्ट|गोल/i, 'pie'], [/\b(line|rekha)\b|रेखा/i, 'line'], [/\b(bar|horizontal|pattी)\b|पट्टी/i, 'bar'], [/\b(column|khamba|vertical)\b|स्तंभ/i, 'column'], [/\btreemap\b/i, 'treemap'], [/\b(table|talika|list|soochi|suchi)\b|तालिका|सूची/i, 'table']];
   function wantType(q) { for (var i = 0; i < AS_TYPE.length; i++) if (AS_TYPE[i][0].test(q)) return AS_TYPE[i][1]; return null; }
+  // "make a bar chart of …", "draw a pie of …", "… ka chart banao": the drawing words are taken out before the question is read (the type is kept)
+  var CHART_CMD = /\b(?:please\s+)?(?:make|draw|create|plot|show|give|build|prepare|generate|banao|bana\s+do|dikhao)?\s*(?:me\s+)?(?:an?\s+|the\s+)?(?:100\s*%\s*|horizontal\s+|vertical\s+|grouped\s+|percent(?:age)?\s+)?(?:stacked\s+)?(?:bar|column|pie|donut|doughnut|line|area|heat\s*map|treemap|stacked)?\s*(?:chart|graph|plot|diagram|grafh)\b\s*(?:of|for|showing|with|on)?|(?:का|की|के)?\s*(?:बार|स्तंभ|पाई|रेखा|लाइन)?\s*(?:चार्ट|ग्राफ़|ग्राफ)\s*(?:बनाओ|बनाएँ|बनाइए|दिखाओ|दिखाएँ)?/gi;
+  C.stripChart = function (q) { var t = String(q || '').replace(CHART_CMD, ' ').replace(/\s+/g, ' ').trim(); return t.length >= 3 ? t : String(q || ''); };
   C.understand = function (q, ctx) {
-    var raw = String(q || '').trim(), roman = /[a-z]/i.test(raw), hasDeva = /[ऀ-ॿ]/.test(raw);
+    var said = String(q || '').trim(), raw = C.stripChart(said), roman = /[a-z]/i.test(raw), hasDeva = /[ऀ-ॿ]/.test(raw);
     var nq = raw, read = null;
     if (roman && (HI.isHinglish(raw) || ctx.dict.size)) { var h = HI.hinglish(raw, ctx.H, ctx.cat); if (h.changed) { nq = h.q; read = h; } }
     if (/\b(total|average|median)\b/.test(nq)) nq = nq.replace(/\bhow many\b/g, ' ').replace(/\s+/g, ' ').trim();
     var res = A.parse(nq, ctx.H, ctx.R, ctx.cat);
     if (nq !== raw && (!res.intent || res.intent === 'none' || res.conf < 0.6)) { var r0 = A.parse(raw, ctx.H, ctx.R, ctx.cat); if (r0.conf > res.conf) { res = r0; nq = raw; read = null; } }
-    var follow = false, onlyType = wantType(raw);
+    var follow = false, onlyType = wantType(said);
     if (C.last) {
-      var shortQ = A.words(raw).length <= 5, noCols = !(res.cols && res.cols.length) || (res.vals && res.vals.length && res.cols.length === res.vals.length);
+      var shortQ = A.words(said).filter(function (w) { return !/^(show|it|this|that|me|as|a|an|the|in|please|instead|now|make|draw|chart|graph|ise|ise|isko|ko|mein|me|banao|dikhao|इसे|को|में|बनाओ|दिखाओ)$/.test(w); }).length <= 4, noCols = !(res.cols && res.cols.length) || (res.vals && res.vals.length && res.cols.length === res.vals.length);
       // "as a pie" / "पाई चार्ट में दिखाओ": the same answer, drawn another way
-      if (onlyType && noCols && shortQ && ['count_by', 'agg_by', 'top', 'trend'].indexOf(C.last.res.intent) >= 0) return { res: C.last.res, nq: C.last.nq, read: read, follow: true, type: onlyType, base: C.last };
+      if (onlyType && noCols && shortQ && ['count_by', 'agg_by', 'top', 'trend', 'cross'].indexOf(C.last.res.intent) >= 0) return { res: C.last.res, nq: C.last.nq, read: read, follow: true, type: onlyType, base: C.last };
       var adds = (res.vals && res.vals.length) || (res.cols && res.cols.length);
       if (onlyType && noCols && shortQ) return { res: { intent: 'none', conf: 0, say: T('That answer is not a chart. Ask for a figure by group, for example “… by …”, and then ask for a pie or a table.', 'वह उत्तर चार्ट नहीं है। किसी समूह के अनुसार आँकड़ा पूछें, जैसे “… के अनुसार …”, फिर पाई या तालिका माँगें।') }, nq: raw, read: read, follow: false, type: null };
       if ((FOLLOW.test(raw) && adds) || (shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
@@ -69,14 +73,20 @@
     var C2 = CH();
     return R.map(function (_, i) { return i; }).filter(function (i) { var r = R[i]; return (conds || []).every(function (c) {
       var v = String(r[c.col] == null ? '' : r[c.col]); if (c.op === 'eqcol') { var a1 = C2.num(r[c.col]), b1 = C2.num(r[c.col2]); return a1 !== null && b1 !== null && a1 === b1; }
+      if (c.op === 'in') return c.values.indexOf(v.trim()) >= 0;
       if (c.op === 'empty') return v.trim() === ''; if (c.op === 'word') return v.toLowerCase().replace(/[^a-z0-9ऀ-ॿ']+/g, ' ').split(' ').indexOf(c.value) >= 0; if (c.op === 'contains') return v.toLowerCase().indexOf(c.value) >= 0; return v.trim() === String(c.value).trim();
     }); });
   }
   function reduce(v, fn) { if (!v.length) return null; if (fn === 'sum') return v.reduce(function (a, b) { return a + b; }, 0); if (fn === 'median') { var s = v.slice().sort(function (a, b) { return a - b; }); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; } return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
   function fnWord(fn) { return fn === 'sum' ? T('Total', 'कुल') : fn === 'median' ? T('Median', 'माध्यिका') : fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('Share', 'हिस्सा') : T('Average', 'औसत'); }
-  function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” = “' + c.value + '”'; }).join(T(' and ', ' और ')); }
+  function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” ' + (c.op === 'in' ? T('is one of ', 'इनमें से: ') + c.values.map(function (v) { return '“' + v + '”'; }).join(', ') : '= “' + c.value + '”'); }).join(T(' and ', ' और ')); }
+  function bigFilter(c) { return c.op === 'in' ? { col: c.col, op: 'iin', value: c.values } : { col: c.col, op: 'ieq', value: c.value }; }
 
   function scalar(ctx, I) {
+    if (I.intent === 'share') {
+      var cnt = function (cs) { return ctx.big ? STL.bigCharts.scalar(-1, 'count', cs).then(function (r) { return r.n; }) : Promise.resolve(rowsWhere(ctx.R, cs).length); };
+      return Promise.all([cnt(I.conds), cnt(I.base || [])]).then(function (a) { return { value: a[1] ? a[0] / a[1] * 100 : null, part: a[0], n: a[1], total: ctx.big ? BIG.total : ctx.R.length, conds: I.base || [] }; });
+    }
     var conds = (I.conds || []).filter(function (c) { return c.col !== I.y || I.intent === 'count'; });
     if (ctx.big) {
       return STL.bigCharts.scalar(I.intent === 'count' ? -1 : I.y, I.intent === 'count' ? 'count' : (I.intent === 'distinct' ? 'distinct' : I.fn), conds).then(function (r) {
@@ -90,21 +100,34 @@
     return Promise.resolve({ value: reduce(v, I.fn), n: v.length, total: ctx.R.length, conds: conds });
   }
   function chartSpec(I) {
-    if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: 'desc' } };
-    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [{ col: I.y, fn: I.fn }], time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? 'month' : undefined, sort: 'label' } };
+    var yc = I.y >= 0 && I.fn !== 'count' ? { col: I.y, fn: I.fn } : { col: -1, fn: 'count' };
+    if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || 0 } };
+    if (I.intent === 'trend') return { type: 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? 'month' : undefined, sort: 'label' } };
+    if (I.intent === 'cross') return { type: 'stackedColumn', spec: { x: I.x, g: I.g, ys: [yc], sort: 'desc', maxGroups: 10, topN: I.topN || 0 } };
     if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
     if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };
-    return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.intent === 'top' ? 12 : 0, minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
+    return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || (I.intent === 'top' ? 12 : 0), minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
   }
   function grouped(ctx, I, type) {
-    var cs = chartSpec(I), conds = (I.extraConds || []), env = { hi: isHi() };
+    var cs = chartSpec(I), conds = (I.extraConds || []).concat(I.gvals ? [{ col: I.g, op: 'in', values: I.gvals }] : []), env = { hi: isHi() };
     type = type && type !== 'table' ? type : cs.type;
+    if (I.intent === 'cross' && ['pie', 'donut', 'treemap', 'line', 'area'].indexOf(type) >= 0) type = cs.type;   // two groupings need columns or a heat map
+    if (I.intent !== 'cross' && I.intent !== 'trend' && ['stackedColumn', 'percentColumn', 'heatmap'].indexOf(type) >= 0) type = cs.type;
+    if (I.intent === 'trend' && ['line', 'area', 'column', 'bar', 'stackedColumn'].indexOf(type) < 0) type = cs.type;
     if (ctx.big) {
-      var spec = Object.assign({}, cs.spec, { _filters: conds.map(function (c) { return { col: c.col, op: 'ieq', value: c.value }; }) });
-      return STL.bigCharts.build(type, spec, env).then(function (out) { out.type = type; out.spec = spec; out.n = out.data ? out.data.rowsUsed : null; out.conds = conds; return out; });
+      var spec = Object.assign({}, cs.spec, { _filters: conds.map(bigFilter) });
+      return STL.bigCharts.build(type, spec, env).then(function (out) {
+        out.type = type; out.spec = spec; out.n = out.data ? out.data.rowsUsed : null; out.conds = conds;
+        if (out.data && out.data.cats) return out;
+        return STL.bigCharts.build(cs.type, spec, env).then(function (t2) { out.data = t2.data; if (out.n == null && t2.data) out.n = t2.data.rowsUsed; return out; });
+      });
     }
     var idx = rowsWhere(ctx.R, conds);
-    return Promise.resolve().then(function () { var out = CH().build(type, cs.spec, ctx.H, ctx.R, idx, env); out.type = type; out.spec = cs.spec; out.n = idx.length; out.conds = conds; return out; });
+    return Promise.resolve().then(function () {
+      var out = CH().build(type, cs.spec, ctx.H, ctx.R, idx, env); out.type = type; out.spec = cs.spec; out.n = idx.length; out.conds = conds;
+      if (!(out.data && out.data.cats)) { var t2 = CH().build(cs.type, cs.spec, ctx.H, ctx.R, idx, env); out.data = t2.data; }      // a heat map has no groups list: the table uses the columns version
+      return out;
+    });
   }
 
   // ------------------------------------------------------------ the panel
@@ -194,19 +217,34 @@
       (u.read && u.read.subs.length ? '<br>' + T('Words matched to the file: ', 'फ़ाइल से मिलाए शब्द: ') + esc(u.read.subs.map(function (s) { return s.from + ' → ' + s.to; }).join(', ')) : '') +
       (u.ai ? '<br><span class="ch-ai">🤖 ' + T('Read by the local AI model (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' s). Please check this is what you meant — the numbers below are still counted by the app from your rows.', 'स्थानीय AI मॉडल ने पढ़ा (' + esc(u.ai.model || '') + ', ' + u.ai.seconds + ' सेकंड)। जाँच लें कि आपका यही मतलब था — नीचे की संख्याएँ फिर भी ऐप ने आपकी पंक्तियों से गिनी हैं।') + '</span>' : '') + '</div>';
   }
-  function answer(q, ctx, pre) {
+  function answer(q, ctx, pre, noDays) {
     var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
     // an instruction that does something to the table ("colour column D blue where …") goes to the agent
-    if (!pre && STL.agent) { var plan = STL.agent.read(q, ctx); if (plan.ok && (plan.command || C.lastAgent && follows(plan))) return agentAnswer(q, ctx, plan, title0); }
+    var plan = !pre && STL.agent ? STL.agent.read(q, ctx) : null;
+    // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
+    var dq0 = !pre && !noDays && !/\b(add|create|insert|new|naya|nayi|jodo)\b|जोड़ो|नया/i.test(q) && /\b(average|avg|mean|median|total|max|maximum|min|minimum|how long|by|wise|per|each)\b|औसत|कुल|अनुसार|वार/i.test(q) ? daysQuestion(q, ctx) : null;
+    if (dq0) return daysAnswer(q, ctx, dq0, title0);
+    if (plan && plan.ok && (plan.command || C.lastAgent && follows(plan))) return agentAnswer(q, ctx, plan, title0);
     var u = pre || C.understand(q, ctx), I = u.res, title = title0;
     // a follow-up that only changes the drawing
     if (u.base && u.type) return drawGrouped(ctx, u.base.res, u, title, u.type);
+    // "how many applicants are above 80 years of age", "average amount where age is below 18": conditions with numbers are read by the agent
+    if (plan && plan.ok && plan.conds.length && ['count', 'report'].indexOf(plan.action.kind) >= 0 && (!I.intent || I.intent === 'none' || I.conf < 0.6 || plan.conds.some(function (c) { return c.op && c.op !== 'eq'; }))) return agentAnswer(q, ctx, plan, title0);
+    // "average days between applied on and sanctioned on by district": the days are a column to add first
+    var dq = !noDays && daysQuestion(q, ctx); if (dq && (!I.intent || I.intent === 'none' || I.conf < 0.6 || I.y !== dq.have)) return daysAnswer(q, ctx, dq, title0);
     if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
     C.last = { q: q, nq: u.nq, res: I };
     var vals = (I.vals || []).map(function (v) { return { col: v.col, value: v.value }; });
-    if (I.intent === 'agg' || I.intent === 'count' || I.intent === 'distinct') {
+    if (I.intent === 'agg' || I.intent === 'count' || I.intent === 'distinct' || I.intent === 'share') {
       var card = addCard(title, understoodLine(u) + '<div class="ch-say">' + T('Counting…', 'गिनती हो रही है…') + '</div>');
       return scalar(ctx, I).then(function (r) {
+        if (I.intent === 'share' || I.share) {
+          var pc = I.intent === 'share' ? r.value : (r.total ? r.value / r.total * 100 : null), part = I.intent === 'share' ? r.part : r.value, of = I.intent === 'share' ? r.n : r.total;
+          card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(T('Share where “' + ctx.H[I.yCat.col] + '” is “' + I.yCat.value + '”', '“' + ctx.H[I.yCat.col] + '” = “' + I.yCat.value + '” का हिस्सा')) + '</div>' +
+            '<div class="ch-big">' + (pc === null ? '–' : (Math.round(pc * 10) / 10) + '%') + ' <small>(' + fmt(part) + T(' of ', ' / ') + fmt(of) + T(' rows', ' पंक्तियाँ') + ')</small></div>' + usedLine(ctx, of, I.intent === 'share' ? I.base : [], [I.yCat.col]) +
+            '<div class="ch-acts">' + chip(T('By group', 'समूह के अनुसार'), rateByQ(ctx, I)) + '</div>';
+          if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown(); return;
+        }
         var head = I.intent === 'count' ? fmt(r.value) + T(' rows', ' पंक्तियाँ') + (r.total ? ' <small>(' + (Math.round(r.value / r.total * 1000) / 10) + '% ' + T('of ', '/ ') + fmt(r.total) + ')</small>' : '')
           : I.intent === 'distinct' ? fmt(r.value) + T(' different values', ' अलग-अलग मान') : num2(r.value);
         var lab = I.intent === 'count' ? T('Number of rows', 'पंक्तियों की संख्या') : I.intent === 'distinct' ? T('Different values of “' + ctx.H[I.y] + '”', '“' + ctx.H[I.y] + '” के अलग-अलग मान') : fnWord(I.fn) + ' — ' + ctx.H[I.y];
@@ -215,8 +253,8 @@
         if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown();
       });
     }
-    if (['count_by', 'agg_by', 'top', 'trend', 'corr', 'dist'].indexOf(I.intent) >= 0) {
-      I.extraConds = vals.filter(function (v) { return v.col !== I.x && v.col !== I.y; });
+    if (['count_by', 'agg_by', 'top', 'trend', 'corr', 'dist', 'cross'].indexOf(I.intent) >= 0) {
+      I.extraConds = I.conds && (I.intent === 'cross' || I.intent === 'trend' || I.intent === 'count_by' || (I.intent === 'top' && I.y < 0)) ? I.conds : vals.filter(function (v) { return v.col !== I.x && v.col !== I.y && v.col !== I.g; });
       return drawGrouped(ctx, I, u, title, u.type);
     }
     // the rest open a full tool: the answer is a short note and a button
@@ -226,6 +264,33 @@
     return Promise.resolve();
   }
   function chip(label, q) { return q ? '<button class="tb-btn" data-q="' + esc(q) + '">' + esc(label) + '</button>' : ''; }
+  function rateByQ(ctx, I) { var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== I.yCat.col && !(I.conds || []).some(function (x) { return x.col === c.i; }); })[0]; return g ? 'percentage of ' + I.yCat.value + ' by ' + ctx.H[g.i] : ''; }
+  // ---- days between two date columns: offered as a new column, then the question is answered with it
+  function dateCols(ctx) { return ctx.cat.filter(function (c) { return c.date; }); }
+  function daysQuestion(q, ctx) {
+    if (!/\b(days?|din|time taken|how long|duration)\b|दिन|समय लगा|अवधि/i.test(q) || !STL.agent) return null;
+    var refs = STL.agent.refs(q, ctx.H).filter(function (r) { return ctx.cat[r.col] && ctx.cat[r.col].date; });
+    var ds = refs.filter(function (r, i) { return refs.findIndex(function (x) { return x.col === r.col; }) === i; });
+    if (ds.length < 2) { var all = dateCols(ctx); if (ds.length === 1 || all.length !== 2 || !/\b(taken|to sanction|to approve|to decide|lagе|lage|laga)\b|लगे|लगा/i.test(q)) return null; ds = all.map(function (c) { return { col: c.i }; }); }
+    var a = ds[0].col, b = ds[1].col, name = 'Days_' + String(ctx.H[a]).replace(/[^A-Za-z0-9ऀ-ॿ]+/g, '_').slice(0, 14) + '_to_' + String(ctx.H[b]).replace(/[^A-Za-z0-9ऀ-ॿ]+/g, '_').slice(0, 14);
+    var have = ctx.H.indexOf(name);
+    var rest = q.replace(/\b(?:number of\s+)?days?\s+(?:taken\s+)?(?:between|from)\s+.+?\s+(?:and|to|till|until)\s+(?:the\s+)?/i, ' ').replace(new RegExp(String(ctx.H[b]).replace(/[_\s]+/g, '[_\\s]+'), 'i'), ' ' + name + ' ');
+    return { a: a, b: b, name: name, have: have >= 0 ? have : -2, ask: /\b(by|per|each|wise|for each|in each)\b|वार|अनुसार/i.test(q) ? rest : 'average ' + name };
+  }
+  function daysAnswer(q, ctx, dq, title) {
+    if (dq.have >= 0) return answer(dq.ask.indexOf(dq.name) >= 0 ? dq.ask : 'average ' + dq.name, ctx, null, true);
+    var card = addCard(title, '<div>' + T('To answer this I first need the number of days from “' + ctx.H[dq.a] + '” to “' + ctx.H[dq.b] + '” in each row.', 'इसके लिए पहले हर पंक्ति में “' + ctx.H[dq.a] + '” से “' + ctx.H[dq.b] + '” तक के दिन चाहिए।') + '</div>' +
+      '<div class="ch-acts"><button class="tb-btn primary" data-days="1">➕ ' + esc(T('Add column “' + dq.name + '” and answer', 'कॉलम “' + dq.name + '” जोड़ें और उत्तर दें')) + '</button></div>');
+    card.querySelector('[data-days]').onclick = function () {
+      if (ctx.big) { card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">' + T('In Large File mode, add it with Calculated column in the Large File view.', 'बड़ी फ़ाइल मोड में इसे बड़ी फ़ाइल दृश्य के “गणना कॉलम” से जोड़ें।') + '</span>'; return; }
+      var AGx = STL.agent, plan = { ok: true, scope: { kind: 'all' }, lets: [], conds: [], action: { kind: 'calc', a: dq.b, op: 'sub', b: { col: dq.a }, days: true, name: dq.name }, text: q, notes: [] };
+      var C3 = { H: headers, R: rawData, cat: ctx.cat }, r2 = AGx.evaluate(plan, C3, AGx.order()), out = AGx.apply(plan, C3, r2);
+      card.querySelector('.ch-acts').innerHTML = '<span class="ch-ok">✔ ' + esc(T('Column “' + out.name + '” added', 'कॉलम “' + out.name + '” जोड़ा')) + '</span><button class="tb-btn" data-undo="1">↶ ' + T('Undo', 'पूर्ववत') + '</button>';
+      card.querySelector('[data-undo]').onclick = function () { if (typeof undoAction === 'function') undoAction(); card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">↶ ' + T('Undone.', 'पूर्ववत किया।') + '</span>'; };
+      context().then(function (c2) { var d2 = daysQuestion(q, c2); return answer(d2 && d2.have >= 0 ? (d2.ask.indexOf(d2.name) >= 0 ? d2.ask : 'average ' + d2.name) : 'average ' + out.name, c2, null, true); });
+    };
+    wire(card); return Promise.resolve();
+  }
   function byGroupQ(ctx, I) { var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== I.y; })[0]; return g ? (I.fn === 'sum' ? 'total ' : I.fn === 'median' ? 'median ' : 'average ') + ctx.H[I.y] + ' by ' + ctx.H[g.i] : ''; }
   function choicesHtml(I, q) {
     if (I.intent === 'pick_value') return (I.choices || []).map(function (v) { return chip(v, q + ' ' + v); }).join('');
@@ -241,36 +306,54 @@
     if (I.intent === 'tool') { var f = { merge: STL.openMerge, dups: (big() && STL.openRepeats ? STL.openRepeats : STL.openDuplicates), clean: STL.openFixer, link: STL.openLink, summary: STL.openSummary, words: STL.openWords, outliers: STL.openOutliers, forecast: STL.openForecast, clusters: STL.openClusters, findings: STL.openFindings, tagging: STL.openTagging }[I.tool]; return f ? [op, function () { f(); }] : null; }
     return null;
   }
+  function fnOf(I) { return I.intent === 'count_by' || I.y < 0 || I.y === undefined || I.fn === 'count' ? 'count' : (I.yCat ? 'pct' : I.fn); }
+  function showV(fn, x) { return x === null || x === undefined ? '–' : fn === 'pct' ? (Math.round(x * 10) / 10) + '%' : (fn === 'count' ? fmt(x) : num2(x)); }
+  function whatOf(ctx, I, fn) { return fn === 'count' ? T('rows', 'पंक्तियाँ') : fn === 'pct' ? T('share where “' + ctx.H[I.yCat.col] + '” is “' + I.yCat.value + '”', '“' + ctx.H[I.yCat.col] + '” = “' + I.yCat.value + '” का हिस्सा') : fnWord(fn).toLowerCase() + ' ' + ctx.H[I.y]; }
+  function multi(data) { return !!(data && data.series && data.series.length > 1); }
   function headline(ctx, I, data) {
     var cats = (data && data.cats || []).filter(function (c) { return !c.isOthers; }); if (!cats.length) return '';
-    var v = function (c) { return c.values ? c.values[0] : c.total; }, fn = I.intent === 'count_by' ? 'count' : (I.yCat ? 'pct' : I.fn), show = function (x) { return fn === 'pct' ? (Math.round(x * 10) / 10) + '%' : (fn === 'count' ? fmt(x) : num2(x)); };
-    if (I.intent === 'trend') { var a = cats[0], b = cats[cats.length - 1]; return T('From ' + a.label + ' (' + show(v(a)) + ') to ' + b.label + ' (' + show(v(b)) + ').', a.label + ' (' + show(v(a)) + ') से ' + b.label + ' (' + show(v(b)) + ') तक।'); }
-    var sorted = cats.slice().sort(function (x, y) { return v(y) - v(x); }), hi = sorted[0], lo = sorted[sorted.length - 1];
-    var what = I.intent === 'count_by' ? T('rows', 'पंक्तियाँ') : fnWord(fn).toLowerCase() + ' ' + ctx.H[I.y];
+    var fn = fnOf(I), many = multi(data), v = function (c) { return many && fn !== 'avg' && fn !== 'pct' && fn !== 'median' ? c.total : (c.values ? c.values[0] : c.total); }, show = function (x) { return showV(fn, x); };
+    if (I.intent === 'trend') {
+      var a = cats[0], b = cats[cats.length - 1], pk = cats.slice().sort(function (x, y) { return v(y) - v(x); })[0];
+      return T('From ' + a.label + ' (' + show(v(a)) + ') to ' + b.label + ' (' + show(v(b)) + '); peak ' + pk.label + ' (' + show(v(pk)) + ')', a.label + ' (' + show(v(a)) + ') से ' + b.label + ' (' + show(v(b)) + ') तक; सबसे ऊँचा ' + pk.label + ' (' + show(v(pk)) + ')') + (many ? T(' — all lines together', ' — सभी रेखाएँ मिलाकर') : '') + '.';
+    }
+    if (I.intent === 'cross') {
+      var top = cats.slice().sort(function (x, y) { return y.total - x.total; })[0], si = 0; (top.values || []).forEach(function (x, i) { if ((x || 0) > (top.values[si] || 0)) si = i; });
+      return T('Biggest: ' + top.label + ' (' + show(top.total) + ' in all); in it, “' + data.series[si].name + '” is the largest part (' + show(top.values[si]) + ').', 'सबसे बड़ा: ' + top.label + ' (कुल ' + show(top.total) + '); उसमें “' + data.series[si].name + '” सबसे बड़ा हिस्सा (' + show(top.values[si]) + ')।');
+    }
+    var sorted = cats.slice().sort(function (x, y) { return v(y) - v(x); }), hi = sorted[0], lo = sorted[sorted.length - 1], what = whatOf(ctx, I, fn);
     if (I.sort === 'asc') return T('Lowest: ', 'सबसे कम: ') + lo.label + ' (' + show(v(lo)) + ')' + (cats.length > 1 ? T('; highest: ', '; सबसे अधिक: ') + hi.label + ' (' + show(v(hi)) + ')' : '') + ' — ' + what;
     return T('Highest: ', 'सबसे अधिक: ') + hi.label + ' (' + show(v(hi)) + ')' + (cats.length > 1 ? T('; lowest: ', '; सबसे कम: ') + lo.label + ' (' + show(v(lo)) + ')' : '') + ' — ' + what;
   }
+  // the answer as rows: one value per group, or a pivot (groups down, the split across, with totals) when there are several series
+  function grid(ctx, I, data) {
+    var fn = fnOf(I), cats = data && data.cats || [], many = multi(data), add = fn === 'count' || fn === 'sum';
+    var head = [I.x >= 0 ? ctx.H[I.x] : ''].concat(many ? data.series.map(function (s0) { return s0.name; }).concat(add ? [T('Total', 'कुल')] : []) : [I.intent === 'count_by' || fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('% ', '% ') + ctx.H[I.yCat.col] + ' = ' + I.yCat.value : fnWord(fn) + ' ' + (ctx.H[I.y] || '')]);
+    var body = cats.map(function (c) { return [c.label].concat(many ? c.values.concat(add ? [c.total] : []) : [c.values ? c.values[0] : c.total]); });
+    if (many && add && body.length > 1) { var tot = [T('Total', 'कुल')]; for (var j = 1; j < head.length; j++) tot.push(body.reduce(function (acc, r) { return acc + (r[j] || 0); }, 0)); body.push(tot); }
+    return { head: head, body: body, fn: fn };
+  }
   function tableHtml(ctx, I, data, all) {
-    var cats = data && data.cats || []; if (!cats.length) return '';
-    var fn = I.intent === 'count_by' ? 'count' : (I.yCat ? 'pct' : I.fn), lim = all ? cats.length : Math.min(10, cats.length);
-    var head = '<tr><th>' + esc(I.x >= 0 ? ctx.H[I.x] : '') + '</th><th class="num">' + esc(I.intent === 'count_by' ? T('Rows', 'पंक्तियाँ') : fnWord(fn) + ' ' + (ctx.H[I.y] || '')) + '</th></tr>';
-    return '<table class="ch-tbl">' + head + cats.slice(0, lim).map(function (c) { var x = c.values ? c.values[0] : c.total; return '<tr><td>' + esc(c.label) + '</td><td class="num">' + (fn === 'pct' ? (Math.round(x * 10) / 10) + '%' : (fn === 'count' ? fmt(x) : num2(x))) + '</td></tr>'; }).join('') + '</table>' +
-      (cats.length > lim ? '<div class="ch-say">' + T('and ' + (cats.length - lim) + ' more — ', 'और ' + (cats.length - lim) + ' — ') + '<a href="#" data-all="1">' + T('show all', 'सब दिखाएँ') + '</a></div>' : '');
+    var g = grid(ctx, I, data); if (!g.body.length) return '';
+    var lim = all ? g.body.length : Math.min(12, g.body.length), wide = g.head.length > 2;
+    return '<div style="overflow-x:auto"><table class="ch-tbl">' + '<tr>' + g.head.map(function (h, i) { return '<th' + (i ? ' class="num"' : '') + '>' + esc(h) + '</th>'; }).join('') + '</tr>' +
+      g.body.slice(0, lim).map(function (r, ri) { var tot = wide && ri === g.body.length - 1 && r[0] === T('Total', 'कुल'); return '<tr' + (tot ? ' style="font-weight:700"' : '') + '>' + r.map(function (x, i) { return i ? '<td class="num">' + showV(g.fn, x) + '</td>' : '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>' +
+      (g.body.length > lim ? '<div class="ch-say">' + T('and ' + (g.body.length - lim) + ' more — ', 'और ' + (g.body.length - lim) + ' — ') + '<a href="#" data-all="1">' + T('show all', 'सब दिखाएँ') + '</a></div>' : '');
   }
   function csvOf(ctx, I, data) {
-    var rows = [[I.x >= 0 ? ctx.H[I.x] : '', I.intent === 'count_by' ? 'Rows' : fnWord(I.yCat ? 'pct' : I.fn) + ' ' + (ctx.H[I.y] || '')]];
-    (data.cats || []).forEach(function (c) { rows.push([c.label, c.values ? c.values[0] : c.total]); });
+    var g = grid(ctx, I, data), rows = [g.head].concat(g.body);
     return '﻿' + rows.map(function (r) { return r.map(function (x) { x = String(x == null ? '' : x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n');
   }
   function drawGrouped(ctx, I, u, title, type) {
     var card = addCard(title, understoodLine(u) + '<div class="ch-say">' + T('Working it out…', 'हिसाब लगाया जा रहा है…') + '</div>');
     return grouped(ctx, I, type).then(function (out) {
-      var asTable = type === 'table', id = 'chc' + Date.now() + Math.floor(Math.random() * 1000), cols = [I.x, I.y].filter(function (c) { return c !== undefined && c >= 0; });
+      var asTable = type === 'table', id = 'chc' + Date.now() + Math.floor(Math.random() * 1000), cols = [I.x, I.y, I.g].filter(function (c) { return c !== undefined && c >= 0; });
       card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(headline(ctx, I, out.data)) + '</div>' +
         (asTable ? '' : '<div class="ch-chart" id="' + id + '"></div>') + '<div class="ch-tbl-wrap">' + tableHtml(ctx, I, out.data, asTable) + '</div>' +
         (out.caption && out.caption.length ? '<div class="ch-say">' + esc(out.caption.join(' ')) + '</div>' : '') + usedLine(ctx, out.n, out.conds, cols) +
         '<div class="ch-acts"><button class="tb-btn" data-studio="1">📊 ' + T('Open in Chart Studio', 'चार्ट स्टूडियो में खोलें') + '</button>' + (out.data && out.data.cats && out.data.cats.length ? '<button class="tb-btn" data-csv="1">⬇ CSV</button>' : '') +
-        (['count_by', 'agg_by', 'top'].indexOf(I.intent) >= 0 ? chip(T('As a pie', 'पाई चार्ट'), 'as a pie') + chip(T('As a table', 'तालिका'), 'as a table') : '') + '</div>';
+        (['count_by', 'agg_by', 'top'].indexOf(I.intent) >= 0 ? chip(T('As a pie', 'पाई चार्ट'), 'as a pie') + chip(T('As a table', 'तालिका'), 'as a table') : '') +
+        (I.intent === 'cross' ? chip(T('Side by side', 'साथ-साथ'), 'as a column chart') + chip(T('100% bars', '100% पट्टियाँ'), 'as 100% stacked') + chip(T('Heat map', 'हीट मैप'), 'as a heatmap') : '') + '</div>';
       if (STL.dl && STL.dl.attach) STL.dl.attach(card, title);
       card.querySelector('[data-studio]').onclick = function () { STL.openChartStudio({ type: out.type, spec: out.spec }); };
       var cv = card.querySelector('[data-csv]'); if (cv) cv.onclick = function () { var b = new Blob([csvOf(ctx, I, out.data)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (title.replace(/[\\/:*?"<>|]+/g, '_') || 'answer') + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
@@ -378,6 +461,11 @@
       return Promise.resolve();
     }
     var C2 = { H: ctx.H, R: ctx.R, cat: ctx.cat, view: AG.view() }, hi = isHi();
+    if (plan.action.kind === 'unfilter') {                                                     // nothing to check: every row is shown again at once
+      var was = typeof filteredData !== 'undefined' && filteredData ? filteredData.length : null, o0 = AG.apply(plan, { H: headers, R: rawData, cat: ctx.cat }, { hits: [], rows: [], lets: [] });
+      var cu = addCard(title, '<div class="ch-ok">✔ ' + esc(was === null ? T('All ' + fmt(rawData.length) + ' rows are already shown.', 'सभी ' + fmt(rawData.length) + ' पंक्तियाँ पहले से दिख रही हैं।') : T('Showing all ' + fmt(rawData.length) + ' rows again (the filter showed ' + fmt(was) + ').', 'सभी ' + fmt(rawData.length) + ' पंक्तियाँ फिर दिख रही हैं (फ़िल्टर में ' + fmt(was) + ' थीं)।')) + '</div>');
+      wire(cu); C.lastAgent = null; return Promise.resolve(o0);
+    }
     if (C.lastAgent && follows(plan)) { var b = C.lastAgent.plan; plan = Object.assign({}, b, { action: plan.action, text: q }); if (!plan.action.cols && !plan.action.row) { if (b.action.cols) plan.action.cols = b.action.cols; else plan.action.row = true; } plan.followed = true; }
     var probs = AG.check(plan, C2);
     if (probs.length) {

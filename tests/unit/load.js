@@ -9,6 +9,7 @@ function sandbox(files) {
   const krutiSrc = fs.readFileSync(path.join(ROOT, 'web/js/app/17-export-pdf-excel.js'), 'utf8');
   const a = krutiSrc.indexOf('function detectEncoding'), b = krutiSrc.indexOf('function checkHindiEncodingInData');
   vm.runInContext(krutiSrc.slice(a, b), ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'web/js/tasks/27-legacy-hindi.js'), 'utf8'), ctx);
   (files || []).forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }));
   return ctx;
 }

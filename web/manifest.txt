@@ -49,6 +49,7 @@
 @text "</script>\n<script>\n"
 @file js/engine/25-large-file-mode.js
 @file js/engine/26-projects-ui.js
+@file js/tasks/27-legacy-hindi.js
 @file js/tasks/28-lexicon.js
 @file js/tasks/29-csv-parse.js
 @file js/tasks/30-messy-file-fixer.js
