@@ -371,6 +371,19 @@ def dashboard_pptx():
         _textbox(s0, x + 0.15, 4.7, 2.5, 1.3, [(str(k.get("value", "")), 28, True, PURPLE), (str(k.get("label", "")), 12, False, GREY)])
     _textbox(s0, 0.9, 6.8, 9, 0.4, [("Stellura" + (" · " + source if source else ""), 10, False, GREY)])
 
+    # the written findings (“What the data says”, with the data-quality warnings) right after the cover
+    finds = [clean(str(x)).strip() for x in (b.get("findings") or []) if str(x).strip()][:12]
+    if finds:
+        sf = prs.slides.add_slide(blank)
+        band(sf)
+        _textbox(sf, 0.6, 0.35, 12.1, 0.8, [("डेटा क्या बताता है" if hi else "What the data says", 26, True, INK)])
+        _textbox(sf, 0.7, 1.3, 11.9, 5.4, [("•  " + f[:400], 16, False, INK) for f in finds])
+        fnote = clean(str(b.get("findingsNote") or "")).strip()
+        if fnote:
+            _textbox(sf, 0.6, 6.5, 12.1, 0.4, [(fnote[:300], 11, False, GREY)])
+        _textbox(sf, 0.6, 6.95, 10, 0.35, [(" · ".join(x for x in [source, when] if x), 10, False, GREY)])
+        sf.notes_slide.notes_text_frame.text = clean("\n".join(finds))
+
     # one slide per chart: picture on the left, the plain-language reading on the right
     for n, (s, (raw, img)) in enumerate(zip(slides, images), start=1):
         sl = prs.slides.add_slide(blank)
@@ -397,7 +410,7 @@ def dashboard_pptx():
     out.seek(0)
     resp = send_file(out, as_attachment=True, download_name="dashboard.pptx",
                      mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation")
-    resp.headers["X-Slides"] = str(len(slides) + 1)
+    resp.headers["X-Slides"] = str(len(slides) + 1 + (1 if finds else 0))
     return resp
 
 

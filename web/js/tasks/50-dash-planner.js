@@ -65,7 +65,7 @@
       if (pin.spec.time === 'hour' || pin.spec.time === 'weekday') { var top = body.slice().sort(function (a, b) { return b.v - a.v; }), low = top[top.length - 1]; return T('Peak: ' + top[0].l + ' (' + fmt(top[0].v) + '), quietest: ' + low.l + ' (' + fmt(low.v) + ').', 'चरम: ' + top[0].l + ' (' + fmt(top[0].v) + '), सबसे शांत: ' + low.l + ' (' + fmt(low.v) + ')।'); }
       if (body.length < 4) return null;
       var k = Math.max(1, Math.floor(body.length / 3)), a = body.slice(0, k).reduce(function (s, c) { return s + c.v; }, 0) / k, b = body.slice(-k).reduce(function (s, c) { return s + c.v; }, 0) / k, ch = a ? (b - a) / a * 100 : 0, pk = body.slice().sort(function (x, y) { return y.v - x.v; })[0];
-      return T('Peak ' + pk.l + ' (' + fmt(pk.v) + '). ' + (Math.abs(ch) < 5 ? 'Broadly flat' : (ch > 0 ? 'Rising' : 'Falling') + ' ' + Math.abs(Math.round(ch)) + '%') + ' from the start to the end of the period.', 'चरम ' + pk.l + ' (' + fmt(pk.v) + ')। ' + (Math.abs(ch) < 5 ? 'लगभग स्थिर' : (ch > 0 ? 'बढ़त ' : 'गिरावट ') + Math.abs(Math.round(ch)) + '%') + ' शुरू से अंत तक।');
+      return T('Peak ' + pk.l + ' (' + fmt(pk.v) + '). ' + (Math.abs(ch) < 5 ? 'Broadly flat' : (ch > 0 ? 'Rising' : 'Falling') + ' ' + Math.abs(Math.round(ch)) + '%') + ' from the first third to the last third of the period.', 'चरम ' + pk.l + ' (' + fmt(pk.v) + ')। ' + (Math.abs(ch) < 5 ? 'लगभग स्थिर' : (ch > 0 ? 'बढ़त ' : 'गिरावट ') + Math.abs(Math.round(ch)) + '%') + ' पहले तिहाई से आख़िरी तिहाई तक।');
     }
     if (cats.length < 2) return null;
     var sorted = cats.slice().sort(function (x, y) { return y.v - x.v; });

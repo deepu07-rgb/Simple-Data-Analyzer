@@ -95,3 +95,21 @@ def test_a_picture_that_would_unpack_to_a_huge_image_is_refused_before_decoding(
     b = body(1); b["slides"][0]["image"] = bomb
     assert client.post("/api/dashboard/pptx", json=b).status_code == 400
     assert client.post("/api/dashboard/pdf", json={"pages": [bomb]}).status_code == 400
+
+
+def test_findings_get_their_own_slide_after_the_cover(client):
+    b = body(2)
+    b["findings"] = ["Credit card leads with 74.2% of the total.", "“fare_amount” has negative values (lowest -900)."]
+    b["findingsNote"] = "Written for all rows."
+    r = client.post("/api/dashboard/pptx", json=b)
+    assert r.status_code == 200 and r.headers["X-Slides"] == "4"
+    prs = Presentation(io.BytesIO(r.data))
+    assert len(prs.slides) == 4
+    texts = " ".join(sh.text_frame.text for sh in prs.slides[1].shapes if sh.has_text_frame)
+    assert "डेटा क्या बताता है" in texts and "Credit card leads with 74.2%" in texts and "negative values" in texts and "Written for all rows." in texts
+    assert "Credit card leads" in prs.slides[1].notes_slide.notes_text_frame.text
+
+
+def test_no_findings_means_no_extra_slide(client):
+    r = client.post("/api/dashboard/pptx", json=body(2))
+    assert r.headers["X-Slides"] == "3" and len(Presentation(io.BytesIO(r.data)).slides) == 3

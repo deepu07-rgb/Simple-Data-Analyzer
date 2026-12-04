@@ -226,3 +226,20 @@ test('Sankey is recommended for two small category columns', () => {
   const rec = CH.recommend(HEAD, ROWS, IDX, 12);
   assert.ok(rec.some(x => x.type === 'sankey'), rec.map(x => x.type).join(','));
 });
+
+test('a trend reading leaves out a nearly empty first or last period and never says “down -98%”', () => {
+  const H = ['Day', 'Amount'], R = [['2024-12-31', '400']];
+  for (let d = 1; d <= 28; d++) R.push(['2025-01-' + String(d).padStart(2, '0'), String(18000 + (d % 5) * 400)]);
+  R.push(['2025-02-01', '6']);
+  const idx = R.map((_, i) => i);
+  const o = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R, idx, {});
+  assert.doesNotMatch(o.caption[0], /(up|down) -\d/); assert.match(o.caption[0], /nearly empty first \/ last period is left out/);
+  assert.doesNotMatch(o.caption[0], /went from 400/); assert.match(o.caption[0], /\(2025-01-01\) to .* \(2025-01-28\)/);
+  const down = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R.slice(1, 15).map((r, i) => [r[0], String(20000 - i * 900)]), R.slice(1, 15).map((_, i) => i), {});
+  assert.match(down.caption[0], /, down \d+(\.\d+)?%/);
+});
+
+test('the name of a vertical value axis starts at the axis instead of being centred on it', () => {
+  const o = CH.build('column', { x: 1, ys: [{ col: 3, fn: 'sum' }] }, HEAD, ROWS, IDX, {});
+  const y = [].concat(o.option.yAxis)[0]; assert.equal(y.type, 'value'); assert.equal(y.nameTextStyle.align, 'left');
+});
