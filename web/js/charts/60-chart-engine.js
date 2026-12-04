@@ -373,7 +373,8 @@
     o.xAxis.boundaryGap = false; o.xAxis.axisPointer = { snap: true };
     o.series = seriesFrom(data, 'line', spec, { smooth: smooth, showSymbol: data.cats.length < 40, symbolSize: 6, lineStyle: { width: 2.5 }, areaStyle: area ? { opacity: spec._stack ? 0.7 : 0.18 } : undefined, stack: spec._stack ? 'total' : undefined });
     if (data.series.length === 1 && data.cats.length > 2) {                                  // mark the high and low
-      o.series[0].markPoint = { symbolSize: 46, data: [{ type: 'max', name: T(env, 'Highest', 'सर्वाधिक') }, { type: 'min', name: T(env, 'Lowest', 'न्यूनतम') }], label: { color: '#fff', fontSize: 10, formatter: function (p) { return compact(p.value, env.hi); } } };
+      var mpv = data.cats.map(function (c) { return c.values[0]; }).filter(function (v) { return v !== null && isFinite(v); }), mpl = Math.max(compact(Math.max.apply(null, mpv), env.hi).length, compact(Math.min.apply(null, mpv), env.hi).length);
+      o.series[0].markPoint = { symbolSize: Math.max(46, 22 + 7.5 * mpl) /* the bubble grows with its number: “25.2 लाख” is longer than “25.2 L” */, data: [{ type: 'max', name: T(env, 'Highest', 'सर्वाधिक') }, { type: 'min', name: T(env, 'Lowest', 'न्यूनतम') }], label: { color: '#fff', fontSize: 10, formatter: function (p) { return compact(p.value, env.hi); } } };
       o.series[0].markLine = { silent: true, symbol: 'none', data: [{ type: 'average', name: T(env, 'Average', 'औसत') }], lineStyle: { type: 'dashed', color: env.sub }, label: { position: 'insideEndTop', color: env.sub, formatter: function (p) { return T(env, 'avg ', 'औसत ') + compact(p.value, env.hi); } } };
     }
     return o;
@@ -610,6 +611,10 @@
   CH.finish = function (type, spec, headers, data, ctx, env0) {
     var env = envOf(env0); spec = Object.assign({}, spec); spec._hi = env.hi;
     if (!BUILD[type]) throw new Error('Unknown chart type: ' + type);
+    if (env.hi && (spec.time === 'weekday' || spec.labelOrder === 'weekday')) {   // the days of the week are named in Hindi on the axis and in the readings
+      var WDH = { Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि', Sun: 'रवि' };
+      data = Object.assign({}, data, { cats: data.cats.map(function (c) { return WDH[c.label] ? Object.assign({}, c, { label: WDH[c.label] }) : c; }) });
+    }
     var o = BUILD[type](spec, headers, data, env, ctx);
     [].concat(o.yAxis || []).forEach(function (a) { if (a && a.type === 'value' && a.name && !a.nameLocation) a.nameTextStyle = Object.assign({}, a.nameTextStyle, { align: a.position === 'right' ? 'right' : 'left' }); });   // the name of a vertical axis starts at the axis: centred on it, half of it was cut off at the left edge
     var cap = caption(type, spec, headers, data, ctx, env);

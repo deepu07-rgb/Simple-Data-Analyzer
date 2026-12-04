@@ -248,3 +248,20 @@ test('the name of a vertical value axis starts at the axis instead of being cent
   const o = CH.build('column', { x: 1, ys: [{ col: 3, fn: 'sum' }] }, HEAD, ROWS, IDX, {});
   const y = [].concat(o.option.yAxis)[0]; assert.equal(y.type, 'value'); assert.equal(y.nameTextStyle.align, 'left');
 });
+
+test('in Hindi the weekday axis uses Hindi day names and the high / low bubble is big enough for “25.2 लाख”', () => {
+  const H = ['Day', 'Amount'], R = [];
+  for (let d = 1; d <= 14; d++) R.push(['2025-01-' + String(d).padStart(2, '0'), String(2500000 / 7 + (d % 3) * 90000)]);
+  const idx = R.map((_, i) => i);
+  const spec = { x: 0, time: 'weekday', sort: 'label', labelOrder: 'weekday', ys: [{ col: 1, fn: 'sum' }] };
+  const hi = CH.build('column', spec, H, R, idx, { hi: true });
+  assert.equal(JSON.stringify(hi.option.xAxis.data), JSON.stringify(['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि', 'रवि']));
+  assert.match(hi.caption[0], /(सोम|मंगल|बुध|गुरु|शुक्र|शनि|रवि) सबसे बड़ा है/); assert.doesNotMatch(hi.caption.join(' '), /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/);
+  const en = CH.build('column', spec, H, R, idx, {}); assert.equal(JSON.stringify(en.option.xAxis.data), JSON.stringify(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']));
+  const R2 = []; for (let d = 1; d <= 20; d++) R2.push(['2025-01-' + String(d).padStart(2, '0'), String(1500000 + (d % 7) * 400000 + (d === 9 ? 1000000 : 0))]);
+  const ln = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R2, R2.map((_, i) => i), { hi: true });
+  const bub = ln.option.series[0].markPoint.symbolSize;
+  assert.ok(bub >= 22 + 7.5 * String(CH.compact(Math.max(...R2.map(r => +r[1])), true)).length, 'the bubble is sized for the Hindi number: ' + bub);
+  const ln2 = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R2, R2.map((_, i) => i), {});
+  assert.ok(ln2.option.series[0].markPoint.symbolSize >= 46 && ln2.option.series[0].markPoint.symbolSize < bub, 'English keeps the smaller bubble');
+});

@@ -50,7 +50,7 @@
     var mx = xs.reduce(function (s, v) { return s + v; }, 0) / n, my = ys.reduce(function (s, v) { return s + v; }, 0) / n, sxy = 0, sxx = 0, syy = 0;
     for (var i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); syy += (ys[i] - my) * (ys[i] - my); } return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
   }
-  function fmt(v) { return v === null || v === undefined || isNaN(v) ? '–' : (Math.abs(v) >= 1000 ? CH.compact(v, false) : String(Math.round(v * 100) / 100)); }
+  function fmt(v) { return v === null || v === undefined || isNaN(v) ? '–' : (Math.abs(v) >= 1000 ? CH.compact(v, typeof uiLanguage !== 'undefined' && uiLanguage === 'hi') : String(Math.round(v * 100) / 100)); }
   function pc(a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; }
 
   // ------------------------------------------------------------ one line about a built chart
