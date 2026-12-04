@@ -17,7 +17,7 @@
   var KEEP = { 'no': 1, 'yes': 1 };
   Object.keys(STOP).forEach(function (w) { if (/[ऀ-ॿ]/.test(w)) STOP[stem(w)] = 1; });
   function stem(w) { if (w.length > 3 && /[ऀ-ॿ]/.test(w)) return w.replace(/[ािीुूेैोौंँ]+$/, ''); if (w.length > 5 && /ies$/.test(w)) return w.slice(0, -3) + 'y'; if (w.length > 5 && /(ing|ed)$/.test(w)) return w.replace(/(ing|ed)$/, ''); if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1); return w; }
-  A.words = function (t) { t = s(t); if (/[ऀ-ॿ]/.test(t) && t.normalize) t = t.normalize('NFD').replace(/\u093C/g, '').normalize('NFC'); return t.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).filter(Boolean); };
+  A.words = function (t) { t = s(t); if (/[ऀ-ॿ]/.test(t) && t.normalize) t = t.normalize('NFD').replace(/\u093C/g, '').normalize('NFC'); return t.replace(/\b(PU)(?=[A-Z][a-z])/g, 'Pickup ').replace(/\b(DO)(?=[A-Z][a-z])/g, 'Dropoff ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).filter(Boolean); };
   var SYN = [['amount', 'राशि', 'रकम', 'खर्च', 'खर्चा', 'पैसा', 'पैसे', 'money', 'spend', 'spent', 'spending', 'expense', 'expenditure', 'earn', 'earns', 'earning', 'revenue', 'billing'], ['gpa', 'grade', 'marks', 'अंक'], ['hour', 'hr', 'time', 'duration', 'usage', 'घंटे', 'घंटा'], ['burnout', 'burn', 'exhaustion', 'exhausted', 'tired', 'stress', 'थकान', 'बर्नआउट'], ['skill', 'ability', 'competence', 'कौशल'], ['paid', 'premium', 'subscription', 'pay', 'भुगतान'],
     ['major', 'course', 'subject', 'stream', 'branch', 'विषय'], ['year', 'class', 'वर्ष'], ['salary', 'pay', 'income', 'wage', 'वेतन'], ['age', 'आयु', 'उम्र'], ['price', 'cost', 'rate', 'कीमत'], ['sale', 'revenue', 'turnover', 'बिक्री'], ['rating', 'review', 'stars', 'रेटिंग'], ['city', 'town', 'शहर'], ['gender', 'sex', 'लिंग'], ['loudness', 'loud', 'louder', 'loudest', 'volume'], ['duration', 'length', 'long', 'longer'], ['tempo', 'speed', 'bpm', 'faster', 'slower'], ['energy', 'energetic'], ['dance', 'danceability', 'danceable']];
   var SYNOF = {}; SYN.forEach(function (g, i) { g.forEach(function (w) { (SYNOF[stem(w)] = SYNOF[stem(w)] || []).push(i); }); });
@@ -29,17 +29,18 @@
     prof = prof || C.profile(headers, rows, rows.map(function (_, i) { return i; }));
     headers.forEach(function (h, i) {
       var p = prof[i], ws = A.words(h).map(stem).filter(function (w) { return !STOP[w]; }), vals = null;
-      var capV = p.year ? 80 : (!p.numeric && p.distinct > 40 && p.distinct <= 1500 && p.distinct <= 0.2 * Math.max(p.filled, 1) ? 1500 : 40);   // a column of 124 crops or 646 districts is a category too, with its values known
-      if (!p.date && !p.list && !p.unique && p.distinct >= 2 && p.distinct <= capV && (!p.numeric || p.lowInt || p.flag || p.year)) { var seen = {}, k = 0; vals = []; for (var r = 0; r < idx.length && vals.length < capV + 1; r++) { var v = s(idx[r][i]).trim(); if (v && !seen[v]) { seen[v] = 1; vals.push(v); } } }
+      var idName = !!(p.numeric && !p.unique && !p.serial && !p.year && ws.length >= 2 && ws[ws.length - 1] === 'id' && p.distinct >= 2 && p.distinct <= 1500 && p.distinct <= 0.2 * Math.max(p.filled, 1));   // PULocationID, DepartmentID, StateID: a number that names a place or a group, not an amount
+      var capV = p.year ? 80 : ((!p.numeric || idName) && p.distinct > 40 && p.distinct <= 1500 && p.distinct <= 0.2 * Math.max(p.filled, 1) ? 1500 : 40);   // a column of 124 crops or 646 districts is a category too, with its values known
+      if (!p.date && !p.list && !p.unique && p.distinct >= 2 && p.distinct <= capV && (!p.numeric || p.lowInt || p.flag || p.year || idName)) { var seen = {}, k = 0; vals = []; for (var r = 0; r < idx.length && vals.length < capV + 1; r++) { var v = s(idx[r][i]).trim(); if (v && !seen[v]) { seen[v] = 1; vals.push(v); } } }
       var tl = 0, tn = 0; if (!p.numeric) for (var r0 = 0; r0 < Math.min(idx.length, 400); r0++) { var sv = s(idx[r0][i]); if (sv) { tl += sv.length; tn++; } }
-      var catOk = !p.date && !p.list && !p.unique && (!p.numeric || p.lowInt || p.flag || p.year); cols.push({ i: i, name: h, catOk: catOk, words: ws, p: p, avgLen: tn ? tl / tn : 0, measure: !!(p.numeric && !p.year && !p.unique && !p.serial && !p.idLike && !p.lowInt && !p.code), numeric: !!p.numeric && !p.unique && !p.serial && !p.idLike, cat: !!vals, vals: vals, date: !!p.date });
+      var catOk = !p.date && !p.list && !p.unique && (!p.numeric || p.lowInt || p.flag || p.year || idName); cols.push({ i: i, name: h, catOk: catOk, idName: idName, words: ws, p: p, avgLen: tn ? tl / tn : 0, measure: !!(p.numeric && !p.year && !p.unique && !p.serial && !p.idLike && !p.lowInt && !p.code && !idName), numeric: !!p.numeric && !p.unique && !p.serial && !p.idLike, cat: !!vals, vals: vals, date: !!p.date });
     });
     var df = {}; cols.forEach(function (c) { var seen = {}; c.words.forEach(function (w) { if (!seen[w]) { seen[w] = 1; df[w] = (df[w] || 0) + 1; } }); }); cols.df = df;
     return cols;
   };
   // large file: the real values (and how many there are) of every column the sample took for a category, counted over EVERY row
   A.refine = function (cat, V, total) {
-    cat.forEach(function (c) { var v = V && V[c.i]; if (!v) return; var capV = c.p && c.p.year ? 80 : (c.p && !c.p.numeric && total && v.distinct > 40 && v.distinct <= 1500 && v.distinct <= 0.2 * total && !(c.avgLen >= 30) ? 1500 : 40);   // as in catalog(): a column of 124 crops is a category with its values known
+    cat.forEach(function (c) { var v = V && V[c.i]; if (!v) return; var capV = c.p && c.p.year ? 80 : (c.p && (!c.p.numeric || c.idName) && total && v.distinct > 40 && v.distinct <= 1500 && v.distinct <= 0.2 * total && !(c.avgLen >= 30) ? 1500 : 40);   // as in catalog(): a column of 124 crops is a category with its values known
       c.vals = (v.distinct >= 2 && v.distinct <= capV && c.catOk) ? v.values.map(function (x) { return x[0]; }) : null; c.cat = !!c.vals; });
     return cat;
   };
@@ -131,7 +132,7 @@
     // year / quarter steps: a trend only when the file has real dates and no column called "Year of study"
     years: /\byearly\b|\bannual(ly)?\b|per year|by year|each year|every year|year\s*-?\s*wise|quarterly|by quarter|quarter\s*-?\s*wise|financial year wise|\bfy\s*-?\s*wise|वर्षवार|वर्ष वार|सालवार|साल वार|वार्षिक|हर साल|हर वर्ष|प्रति वर्ष|वर्ष के अनुसार|साल के अनुसार|तिमाही/i,
     dist: /\bspread\b|\bdistribution\b|\bhistogram\b|how are .* distributed|वितरण|फैलाव/i,
-    corr: /\bcorrelat|\brelationship\b|\brelated\b|\bgo together\b|\bconnected\b|\blink between\b|सहसंबंध|संबंध/i,
+    corr: /\bcorrelat|\bscatter(?:\s*plot|\s*chart|\s*graph)?\b|\brelationship\b|\brelated\b|\bgo together\b|\bconnected\b|\blink between\b|सहसंबंध|संबंध/i,
     change: /\b(improv(e|ed|es|ement)?|gain(s|ed)?|grew|grow|progress|how much .*chang|what chang|chang(e|ed) in|before and after)\b|पहले और बाद|सुधार|बदलाव/i,
     by: /\b(by|per|for each|in each|across|wise)\b|-wise|(?<!परि)वार(?=\s|$|[?।])|के अनुसार|अनुसार|के हिसाब से|हर|प्रत्येक/i
   };
@@ -160,6 +161,11 @@
     named.sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; });
     // two numbers share a word (“total fare amount”: total_amount, fare_amount): the one the question names better wins
     named = named.filter(function (y, yi) { return !named.some(function (x, xi) { return xi < yi && x.phrase && !y.phrase && x.sc >= y.sc && x.c.measure && y.c.measure && (x.toks || []).some(function (k) { return (y.toks || []).indexOf(k) >= 0; }); }); });
+    // “total fare by payment type”: “total” asks for a sum; it must not pick total_amount over fare_amount when another number is named by a real word
+    var AGGTOK = /^(total|sum|average|avg|mean|median|max|maximum|min|minimum|count|number|overall|net|gross)$/i;
+    named = named.filter(function (y) { return !(y.c.measure && y.toks && y.toks.length && y.toks.every(function (k) { return AGGTOK.test(qw[k] || ''); }) && named.some(function (x) { return x !== y && x.c.measure && (x.toks || []).some(function (k) { return !AGGTOK.test(qw[k] || ''); }); })); });
+    // “pickup location”: PULocationID names both words, DOLocationID only the shared one — the better-named group column wins
+    named = named.filter(function (y) { return !(y.c.cat && y.toks && named.some(function (x) { return x !== y && x.c.cat && x.sc >= y.sc + 0.1 && x.toks.length > y.toks.length && y.toks.every(function (k) { return x.toks.indexOf(k) >= 0; }); })); });
     var hasPair = STL.derive ? STL.derive.pairs(headers, STL.charts.profile(headers, rows, rows.slice(0, 3000).map(function (_, i) { return i; }))) : [], alts = [];
     // "GPA" matches both Pre_ and Post_: unless the question says pre / before, the end of the pair is meant
     hasPair.forEach(function (pr) { var a = named.filter(function (x) { return x.c.i === pr.after; })[0], b = named.filter(function (x) { return x.c.i === pr.before; })[0]; if (a && b && a.sc >= b.sc) { named = named.filter(function (x) { return x !== b; }); alts.push({ col: b.c, word: qw[b.pos] }); } });

@@ -290,7 +290,8 @@
   function answer(q, ctx, pre, noDays) {
     var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
     // an instruction that does something to the table ("colour column D blue where …") goes to the agent
-    var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
+    var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;
+    C.lastOut = null;   // a new question: “add this to the dashboard” must pin THIS answer's chart, never an older one (a forecast or a key-driver answer is not a chart)           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
     var plan = !pre && STL.agent ? STL.agent.read(q, ctx) : null;
     // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
     var dq0 = !pre && !noDays && !/\b(add|create|insert|new|naya|nayi|jodo)\b|जोड़ो|नया/i.test(q) && /\b(average|avg|mean|median|total|max|maximum|min|minimum|how long|by|wise|per|each)\b|औसत|कुल|अनुसार|वार/i.test(q) ? daysQuestion(q, ctx) : null;

@@ -55,7 +55,7 @@
   }
   function pinNow(title) {
     var pin = pinLast(title);
-    if (!pin) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('There is no chart to add yet. Ask for a chart first (for example “total fare by payment type”), then say “add this to the dashboard”.', 'जोड़ने के लिए अभी कोई चार्ट नहीं है। पहले चार्ट माँगें (जैसे “कुल किराया भुगतान प्रकार के अनुसार”), फिर कहें “इसे डैशबोर्ड में जोड़ें”।')) + '</div>'); return false; }
+    if (!pin) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('There is no chart in the last answer to add (a number, a table, a forecast or a list of drivers is not a chart). Ask for a chart first (for example “total fare by payment type”), then say “add this to the dashboard”.', 'जोड़ने के लिए अभी कोई चार्ट नहीं है। पहले चार्ट माँगें (जैसे “कुल किराया भुगतान प्रकार के अनुसार”), फिर कहें “इसे डैशबोर्ड में जोड़ें”।')) + '</div>'); return false; }
     say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Added “' + pin.title + '” to the dashboard. ', '“' + pin.title + '” डैशबोर्ड में जुड़ गया। ') + state()) + '</div>', openBtn()); return true;
   }
 
@@ -131,6 +131,7 @@
     var mr = /\b(?:rename|retitle|call|title|name)\b\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|last|latest|chart\s*\d+|\d+(?:st|nd|rd|th)?\s+chart)\b\s*(?:chart|graph)?\s*)(?:to|as|:|-|=)?\s*["“'‘]?(.+?)["”'’]?\s*[.!]?\s*$/i.exec(s);
     var mw = /\b(wide|wider|bigger|larger|full width|double width|narrow|narrower|smaller|normal width)\b/i.exec(s), mn = /\b(?:top|first)\s+(\d+)\b/i.exec(s);
     if (!(mt || mr || (mw && /\b(chart|graph|first|second|third|last)\b/i.test(s)) || (mn && /\b(chart|graph)\b/i.test(s)))) return null;
+    if (/\b(make|build|create|prepare|design|generate|draw)\b.*\b(dash\s?board|board)\b.*\b(with|of|showing|containing|for)\b/i.test(s) && !/\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last)\s+(?:chart|graph)\b/i.test(s)) return null;   // “make a dashboard with a heatmap of …” builds charts
     var at = chartAt(s); if (at < 0 || at >= D().count()) { var P = D().titles(); say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('Which chart? Say “chart 2” or “the last chart”. The dashboard has: ', 'कौन-सा चार्ट? “chart 2” या “the last chart” कहें। डैशबोर्ड में हैं: ') + P.map(function (x, i) { return (i + 1) + '. ' + x; }).join(' · ')) + '</div>'); return Promise.resolve(); }
     var pin = D().pin(at), patch = {}, did = [];
     if (mr && mr[1]) { patch.title = mr[1].trim(); did.push(T('renamed to “' + patch.title + '”', 'नाम बदलकर “' + patch.title + '”')); }
@@ -210,8 +211,13 @@
       var listy = tail && chartish.test(tail);
       var focus = (listy ? '' : tail) || pre; focus = focus.replace(/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now|new|full|complete|whole)\b[\s,]*/i, '').trim();
       var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
+      // “… by payment type and weekday, average fare by rate code”: a piece that is not a chart of its own (no “by / per / total / trips…”) belongs to the one before it
+      var own = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b/i;
+      qs = qs.reduce(function (acc, x) { if (acc.length && !own.test(x)) acc[acc.length - 1] += ' and ' + x; else acc.push(x); return acc; }, []);
       if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');
+      var had = D().count(), fresh = /\b(make|build|create|prepare|design|generate|draw|set up|setup|start|new)\b/i.test(s);   // “make a dashboard with …” starts a new one; “add … to the dashboard” adds
+      if (had && fresh) { D().clear(); D().setTiles([]); D().setFindings([]); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Starting a new dashboard (the earlier ' + had + ' chart' + (had === 1 ? '' : 's') + ' are replaced). To keep them, say “add … to the dashboard” instead.', 'नया डैशबोर्ड शुरू हो रहा है (पहले के ' + had + ' चार्ट बदल जाएँगे)। उन्हें रखना हो तो “add … to the dashboard” कहें।')) + '</div>'); }
       return runList(ctx, qs).then(function (r) { report(r, true); });
     }
     // add (a chart question) to the dashboard
