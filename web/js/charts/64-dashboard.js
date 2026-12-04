@@ -225,7 +225,11 @@
     var po = plainOption(out, true);
     if (po.legend && !Array.isArray(po.legend) && po.legend.show !== false) {   // a long legend wraps onto several rows: give it the room instead of drawing over the axis labels
       var names = [].concat(po.series || []).map(function (sr) { return String(sr.name || ''); }).filter(Boolean), used = 0, rows = 1; names.forEach(function (nm) { var wd = 34 + 7.2 * nm.length; if (used + wd > lw - 40) { rows++; used = 0; } used += wd; });
-      if (rows > 1) { var gr = Array.isArray(po.grid) ? po.grid[0] : (po.grid = po.grid || {}); gr.bottom = Math.max(typeof gr.bottom === 'number' ? gr.bottom : 0, rows * 22 + 12); gr.containLabel = true; po.legend = Object.assign({}, po.legend, { bottom: 4 }); }
+      if (rows > 1) {   // small legend text first (most legends then fit on two rows), room under the plot for however many rows are left
+        used = 0; var rows2 = 1; names.forEach(function (nm) { var wd = 26 + 5.6 * nm.length; if (used + wd > lw - 30) { rows2++; used = 0; } used += wd; });
+        var gr = Array.isArray(po.grid) ? po.grid[0] : (po.grid = po.grid || {}); gr.bottom = Math.max(typeof gr.bottom === 'number' ? gr.bottom : 0, rows2 * 16 + 10); gr.containLabel = true;
+        po.legend = Object.assign({}, po.legend, { bottom: 3, itemWidth: 10, itemHeight: 7, itemGap: 8, textStyle: Object.assign({}, po.legend.textStyle, { fontSize: 11 }) });
+      }
     }
     inst.setOption(po);
     var url = inst.getDataURL({ type: 'png', pixelRatio: zoom, backgroundColor: '#ffffff' }); inst.dispose(); div.remove(); return url;
