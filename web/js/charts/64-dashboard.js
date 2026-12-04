@@ -231,6 +231,9 @@
         po.legend = Object.assign({}, po.legend, { bottom: 3, itemWidth: 10, itemHeight: 7, itemGap: 8, textStyle: Object.assign({}, po.legend.textStyle, { fontSize: 11 }) });
       }
     }
+    var g0 = Array.isArray(po.grid) ? po.grid[0] : po.grid, xa = [].concat(po.xAxis || [])[0], hasLegend = po.legend && !Array.isArray(po.legend) && po.legend.show !== false;
+    // the room kept under the plot for the zoom slider (not drawn in a picture) goes back to the plot; axis labels are placed inside the grid, so nothing is cut
+    if (g0 && !hasLegend && xa && xa.type === 'category' && typeof g0.bottom === 'number' && g0.bottom >= 44) g0.bottom = Math.max(18, g0.bottom - 28);
     inst.setOption(po);
     var url = inst.getDataURL({ type: 'png', pixelRatio: zoom, backgroundColor: '#ffffff' }); inst.dispose(); div.remove(); return url;
   }
@@ -305,6 +308,7 @@
     return { W: W, H: H, M: M, pages: pages };
   };
 
+  function pdfCaption(p, out) { return out.caption.join(' ') + (p.note ? '  ✎ ' + p.note : ''); }
   function exportPdf() {
     var P = pins(); if (!P.length) { toast(T('Pin or add a chart first.', 'पहले कोई चार्ट लगाएँ या जोड़ें।'), 'info'); return; }
     U.busy(T('Building the PDF…', 'PDF बन रहा है…'));
@@ -312,7 +316,12 @@
     var fonts = Promise.all(['700 30px "Noto Sans Devanagari"', '400 22px "Noto Sans Devanagari"', '700 30px Inter', '400 22px Inter'].map(function (f) { return document.fonts && document.fonts.load ? document.fonts.load(f, 'अaA1').catch(function () {}) : null; }));
     Promise.all([Promise.all(P.map(buildFor)), d.kpi ? kpis() : Promise.resolve([]), fonts]).then(function (r) {
       var outs = r[0], k = r[1], L = STL.dashLayout(P, d.cols, k.length > 0), jobs = [];
-      L.pages.forEach(function (pg) { pg.cards.forEach(function (c) { var capH = 92, chartH = c.h - 58 - capH - 14, chartW = c.w - 32; jobs.push(loadImg(chartPng(outs[c.i], chartW, Math.max(120, chartH), 1.45)).then(function (im) { c.img = im; c.cw = chartW; c.ch = Math.max(120, chartH); })); }); });
+      var mc = document.createElement('canvas').getContext('2d'); mc.font = '400 20px ' + FONT;
+      L.pages.forEach(function (pg) { pg.cards.forEach(function (c) {
+        // the whole reading and note go under the chart: the chart gives up height for them (never below a readable size) instead of the text being cut off
+        var cap = pdfCaption(P[c.i], outs[c.i]), want = wrapLines(mc, cap, c.w - 32, 12), maxLn = Math.max(3, Math.floor((c.h - 58 - 14 - 250 - 14) / 27));
+        c.capLines = want.length > maxLn ? wrapLines(mc, cap, c.w - 32, maxLn) : want;
+        var capH = Math.max(92, c.capLines.length * 27 + 18), chartH = c.h - 58 - capH - 14, chartW = c.w - 32; jobs.push(loadImg(chartPng(outs[c.i], chartW, Math.max(120, chartH), chartH < 340 ? 1.1 : 1.45)).then(function (im) { c.img = im; c.cw = chartW; c.ch = Math.max(120, chartH); })); }); });
       return Promise.all(jobs).then(function () { return { outs: outs, k: k, L: L }; });
     }).then(function (s) {
       var L = s.L, pages = [], fo = findingsOut(), nPages = L.pages.length + (fo.length ? 1 : 0);
@@ -331,7 +340,7 @@
           ctx.fillStyle = '#1e1b4b'; ctx.font = '700 25px ' + FONT; ctx.fillText(wrapLines(ctx, titleOf(p), c.w - 32, 1)[0] || '', c.x + 16, c.y + 38);
           ctx.drawImage(c.img, c.x + 16, c.y + 52, c.cw, c.ch);
           ctx.fillStyle = '#475569'; ctx.font = '400 20px ' + FONT;
-          var text = out.caption.slice(0, 2).join(' ') + (p.note ? '  ✎ ' + p.note : ''), lines = wrapLines(ctx, text, c.w - 32, 3);
+          var lines = c.capLines;
           lines.forEach(function (ln, i) { ctx.fillText(ln, c.x + 16, c.y + 52 + c.ch + 30 + i * 27); });
         });
         ctx.fillStyle = '#94a3b8'; ctx.font = '400 18px ' + FONT; ctx.fillText('Stellura  ·  ' + docName() + '  ·  ' + today(), L.M, L.H - 30);

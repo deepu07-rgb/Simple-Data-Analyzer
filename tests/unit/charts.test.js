@@ -233,8 +233,13 @@ test('a trend reading leaves out a nearly empty first or last period and never s
   R.push(['2025-02-01', '6']);
   const idx = R.map((_, i) => i);
   const o = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R, idx, {});
-  assert.doesNotMatch(o.caption[0], /(up|down) -\d/); assert.match(o.caption[0], /nearly empty first \/ last period is left out/);
+  assert.doesNotMatch(o.caption[0], /(up|down) -\d/); assert.match(o.caption[0], /nearly empty first \/ last period \(2024-12-31, 2025-02-01\) is not drawn and is left out of the change/);
   assert.doesNotMatch(o.caption[0], /went from 400/); assert.match(o.caption[0], /\(2025-01-01\) to .* \(2025-01-28\)/);
+  const xs = o.option.xAxis.data, ys = o.option.series[0].data;
+  assert.equal(xs.length, 28); assert.equal(xs[0], '2025-01-01'); assert.equal(xs[27], '2025-01-28'); assert.equal(ys.length, 28);
+  assert.ok(Math.min(...ys.map(Number)) > 10000, 'the near-empty days are not drawn as dips to zero');
+  const kept = CH.build('line', { x: 0, time: 'day', keepEdges: true, ys: [{ col: 1, fn: 'sum' }] }, H, R, idx, {});
+  assert.equal(kept.option.xAxis.data.length, 30); assert.doesNotMatch(kept.caption[0], /not drawn/);
   const down = CH.build('line', { x: 0, time: 'day', ys: [{ col: 1, fn: 'sum' }] }, H, R.slice(1, 15).map((r, i) => [r[0], String(20000 - i * 900)]), R.slice(1, 15).map((_, i) => i), {});
   assert.match(down.caption[0], /, down \d+(\.\d+)?%/);
 });

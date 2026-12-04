@@ -355,7 +355,19 @@
     o.tooltip.valueFormatter = function (v) { return Math.round(v * 10) / 10 + '%'; };
     return o;
   };
+  // a first or last period holding only a few stray rows (under a quarter of the typical period) is not a real dip: it is left out of the line and of the trend reading
+  function edgeTrim(cats, spec) {
+    var n = cats.length, r = { lo: 0, hi: n - 1, trimmed: [] };
+    if (spec && spec.keepEdges || n <= 4) return r;
+    var tot = cats.map(function (c) { return c.total; }).sort(function (a, b) { return a - b; }), med = tot[tot.length >> 1];
+    if (!(med > 0)) return r;
+    if (cats[0].total < 0.25 * med) { r.lo = 1; r.trimmed.push(cats[0].label); }
+    if (cats[n - 1].total < 0.25 * med) { r.hi = n - 2; r.trimmed.push(cats[n - 1].label); }
+    return r;
+  }
   BUILD.line = function (spec, headers, data, env) {
+    var et = edgeTrim(data.cats, spec);
+    if (et.trimmed.length) data = Object.assign({}, data, { cats: data.cats.slice(et.lo, et.hi + 1) });
     var o = BUILD.column(spec, headers, data, env), area = spec._area, smooth = !!spec.smooth;
     o.tooltip.axisPointer = { type: 'cross', label: { backgroundColor: '#6d5bd0' } };
     o.xAxis.boundaryGap = false; o.xAxis.axisPointer = { snap: true };
@@ -763,11 +775,10 @@
         } else add('Highest ' + fl.toLowerCase() + ': ' + best.label + ' (' + indian(Math.round(best.total * 100) / 100) + ').', 'सर्वाधिक: ' + best.label + ' (' + indian(Math.round(best.total * 100) / 100) + ')।');
       }
       if (['line', 'area', 'stackedArea'].indexOf(type) >= 0 && n >= 2) {
-        var tot = cats.map(function (c) { return c.total; }).sort(function (a, b) { return a - b; }), medT = tot[tot.length >> 1], lo = 0, hi2 = n - 1, trimmed = false;
-        if (n > 4 && medT > 0) { if (cats[0].total < 0.25 * medT) { lo = 1; trimmed = true; } if (cats[n - 1].total < 0.25 * medT) { hi2 = n - 2; trimmed = true; } }   // a half-empty first or last period (a few stray rows) is not where the trend starts or ends
+        var et = edgeTrim(cats, spec), lo = et.lo, hi2 = et.hi, trimmed = et.trimmed.length > 0, tl = et.trimmed.join(', ');
         var f0 = cats[lo], l0 = cats[hi2], pk = cats.slice().sort(function (a, b) { return b.total - a.total; })[0], dlt = l0.total - f0.total, pc = f0.total ? dlt / Math.abs(f0.total) * 100 : null;
-        add(name + ' went from ' + indian(f0.total) + ' (' + f0.label + ') to ' + indian(l0.total) + ' (' + l0.label + ')' + (pc !== null ? ', ' + (dlt >= 0 ? 'up ' : 'down ') + pctText(Math.abs(pc)) : '') + '; peak ' + indian(pk.total) + ' in ' + pk.label + '.' + (trimmed ? ' The nearly empty first / last period is left out of the change.' : ''),
-            name + ' ' + indian(f0.total) + ' (' + f0.label + ') से ' + indian(l0.total) + ' (' + l0.label + ') ' + (dlt >= 0 ? 'तक बढ़ा' : 'तक घटा') + (pc !== null ? ' (' + pctText(Math.abs(pc)) + ')' : '') + '; शीर्ष ' + indian(pk.total) + ' (' + pk.label + ')।' + (trimmed ? ' लगभग खाली पहली / आख़िरी अवधि बदलाव में नहीं गिनी।' : ''));
+        add(name + ' went from ' + indian(f0.total) + ' (' + f0.label + ') to ' + indian(l0.total) + ' (' + l0.label + ')' + (pc !== null ? ', ' + (dlt >= 0 ? 'up ' : 'down ') + pctText(Math.abs(pc)) : '') + '; peak ' + indian(pk.total) + ' in ' + pk.label + '.' + (trimmed ? ' The nearly empty first / last period (' + tl + ') is not drawn and is left out of the change.' : ''),
+            name + ' ' + indian(f0.total) + ' (' + f0.label + ') से ' + indian(l0.total) + ' (' + l0.label + ') ' + (dlt >= 0 ? 'तक बढ़ा' : 'तक घटा') + (pc !== null ? ' (' + pctText(Math.abs(pc)) + ')' : '') + '; शीर्ष ' + indian(pk.total) + ' (' + pk.label + ')।' + (trimmed ? ' लगभग खाली पहली / आख़िरी अवधि (' + tl + ') चार्ट में नहीं दिखाई गई और बदलाव में नहीं गिनी गई।' : ''));
       }
       if (data.others) add((data.others.count ? data.others.count + ' smaller groups are' : 'Smaller groups are') + ' combined as "Others".', (data.others.count ? data.others.count + ' छोटे समूह' : 'छोटे समूह') + ' "अन्य" में जोड़े गए।');
       if (data.blanks) add(indian(data.blanks) + ' rows have no value in the category column and are shown as "(blank)" or left out.', indian(data.blanks) + ' पंक्तियों में श्रेणी खाली है।');
