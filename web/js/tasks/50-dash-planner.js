@@ -79,7 +79,8 @@
   function quality(ctx, mains) {
     var out = [], prof = root.BIG && BIG.active && BIG.profile ? BIG.profile.columns : null, total = ctx.big ? BIG.total : ctx.R.length;
     if (prof) {
-      prof.forEach(function (c) {
+      prof.forEach(function (c0) {
+        var c = Object.assign({}, c0, { name: ctx.H && ctx.H[c0.index] != null ? ctx.H[c0.index] : c0.name });   // the names as the file is read (an old-font file shows them in Unicode Hindi)
         if (c.type === 'number' && mains.indexOf(c.index) >= 0) {
           if (c.min < 0) out.push(T('“' + c.name + '” has negative values (lowest ' + fmt(c.min) + ') — refunds or entry errors; check them before trusting totals.', '“' + c.name + '” में ऋणात्मक मान हैं (न्यूनतम ' + fmt(c.min) + ') — जाँचें।'));
           if (c.avg > 0 && c.max > 40 * c.avg) out.push(T('“' + c.name + '” goes up to ' + fmt(c.max) + ' while the average is ' + fmt(c.avg) + ' — a few extreme values (likely errors) can distort totals and averages.', '“' + c.name + '” अधिकतम ' + fmt(c.max) + ' तक जाता है जबकि औसत ' + fmt(c.avg) + ' है — कुछ चरम मान कुल/औसत बिगाड़ सकते हैं।'));

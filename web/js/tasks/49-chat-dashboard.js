@@ -145,8 +145,12 @@
     D().update(at, patch); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Chart ' + (at + 1) + ' “' + (patch.title || pin.title) + '”: ' + did.join(', ') + '.', 'चार्ट ' + (at + 1) + ' “' + (patch.title || pin.title) + '”: ' + did.join(', ') + '।')) + '</div>', openBtn()); return Promise.resolve();
   }
 
+  // “डैशबोर्ड बनाओ” (typed in Unicode, or with a Kruti Dev / DevLys keyboard and read as Unicode) starts the automatic dashboard, like “make a dashboard”
+  function hindiMake(s) {
+    return /डै?श\s?बोर्ड|डेश\s?बोर्ड/.test(s) && /बना(?:ओ|इए|इये|एं|एँ|ना|दो|दीजिए|दीजिये|कर)|तैयार\s*(?:करो|करें|कीजिए|कीजिये|कर\s*दो)|तैयार\s*कर/.test(s) && !/हटा|मिटा|साफ़?|खाली/.test(s) ? 'make a dashboard' : s;
+  }
   C.dashCommand = function (q, ctx) {
-    var s = q.trim(), low = s.toLowerCase(), on = DASH.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
+    var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
     var pinThis = /^\s*(pin|keep|save)\s+(this|it|that)(\s+(chart|graph))?\s*[.!]?\s*$/i.test(s) || /^\s*(add|put|include)\s+(this|it|that)(\s+(chart|graph))?\s+(to|on|in)\s+(the\s+)?(my\s+)?(dashboard|board)\s*[.!]?\s*$/i.test(s) || /^\s*(dashboard|board)\s+(this|it)\s*$/i.test(s);
     if (!on && !pinThis) return null;
     if (pinThis) { pinNow(nice(C.last && C.last.q ? C.last.q : 'Chart')); return Promise.resolve(); }
@@ -230,7 +234,7 @@
     }
     // “open / show the dashboard” and everything else that names it
     if (/\b(open|show|view|display|see|go to|launch|bring up|take me to|let me see)\b/i.test(s) || /^\s*(the\s+)?(dash\s?board|board)\s*[.!?]*\s*$/i.test(s) || /डैशबोर्ड/.test(s)) {
-      if (!D().count()) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('The dashboard is empty. Say for example “make a dashboard with total fare by payment type and trips by vendor”, or “make a dashboard” to start from the best charts for this data.', 'डैशबोर्ड खाली है। जैसे कहें: “make a dashboard with …”, या “make a dashboard” — इस डेटा के सबसे अच्छे चार्ट से शुरू होगा।')) + '</div>'); return Promise.resolve(); }
+      if (!D().count()) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('The dashboard is empty. Say for example “make a dashboard with total fare by payment type and trips by vendor”, or “make a dashboard” to start from the best charts for this data.', 'डैशबोर्ड खाली है। जैसे कहें: “डैशबोर्ड बनाओ” — इस डेटा के सबसे अच्छे चार्ट से शुरू होगा — या “make a dashboard with …”।')) + '</div>'); return Promise.resolve(); }
       D().open(); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Dashboard opened. ', 'डैशबोर्ड खुल गया। ') + state() + ' ' + T('Click a bar or slice to filter everything to it.', 'किसी पट्टी या हिस्से पर क्लिक करके सब कुछ उसी पर सीमित करें।')) + '</div>', openBtn()); return Promise.resolve();
     }
     return null;
