@@ -599,6 +599,7 @@
     var env = envOf(env0); spec = Object.assign({}, spec); spec._hi = env.hi;
     if (!BUILD[type]) throw new Error('Unknown chart type: ' + type);
     var o = BUILD[type](spec, headers, data, env, ctx);
+    [].concat(o.yAxis || []).forEach(function (a) { if (a && a.type === 'value' && a.name && !a.nameLocation) a.nameTextStyle = Object.assign({}, a.nameTextStyle, { align: a.position === 'right' ? 'right' : 'left' }); });   // the name of a vertical axis starts at the axis: centred on it, half of it was cut off at the left edge
     var cap = caption(type, spec, headers, data, ctx, env);
     if (data.zeroSkipped) cap.push(env.hi ? indian(data.zeroSkipped) + ' पंक्तियों में “' + data.zeroName + '” में 0 है और उन्हें गणना से बाहर रखा गया (0 का अर्थ प्रायः “कोई मान नहीं / अंकित नहीं” होता है)।' : indian(data.zeroSkipped) + ' rows have 0 in “' + data.zeroName + '” and are left out of this calculation (0 usually means “no value / not rated”).');
     if (data.hiddenSmall) cap.push(env.hi ? indian(data.hiddenSmall) + ' समूह छिपाए गए क्योंकि उनमें ' + data.minRows + ' से कम पंक्तियाँ हैं (इतने कम पर औसत भरोसेमंद नहीं)।' : indian(data.hiddenSmall) + ' groups with fewer than ' + data.minRows + ' rows are hidden — an average of so few rows is not reliable.');
@@ -762,9 +763,11 @@
         } else add('Highest ' + fl.toLowerCase() + ': ' + best.label + ' (' + indian(Math.round(best.total * 100) / 100) + ').', 'सर्वाधिक: ' + best.label + ' (' + indian(Math.round(best.total * 100) / 100) + ')।');
       }
       if (['line', 'area', 'stackedArea'].indexOf(type) >= 0 && n >= 2) {
-        var f0 = cats[0], l0 = cats[n - 1], pk = cats.slice().sort(function (a, b) { return b.total - a.total; })[0], dlt = l0.total - f0.total, pc = f0.total ? dlt / Math.abs(f0.total) * 100 : null;
-        add(name + ' went from ' + indian(f0.total) + ' (' + f0.label + ') to ' + indian(l0.total) + ' (' + l0.label + ')' + (pc !== null ? ', ' + (dlt >= 0 ? 'up ' : 'down ') + pctText(pc) : '') + '; peak ' + indian(pk.total) + ' in ' + pk.label + '.',
-            name + ' ' + indian(f0.total) + ' (' + f0.label + ') से ' + indian(l0.total) + ' (' + l0.label + ') ' + (dlt >= 0 ? 'तक बढ़ा' : 'तक घटा') + (pc !== null ? ' (' + pctText(pc) + ')' : '') + '; शीर्ष ' + indian(pk.total) + ' (' + pk.label + ')।');
+        var tot = cats.map(function (c) { return c.total; }).sort(function (a, b) { return a - b; }), medT = tot[tot.length >> 1], lo = 0, hi2 = n - 1, trimmed = false;
+        if (n > 4 && medT > 0) { if (cats[0].total < 0.25 * medT) { lo = 1; trimmed = true; } if (cats[n - 1].total < 0.25 * medT) { hi2 = n - 2; trimmed = true; } }   // a half-empty first or last period (a few stray rows) is not where the trend starts or ends
+        var f0 = cats[lo], l0 = cats[hi2], pk = cats.slice().sort(function (a, b) { return b.total - a.total; })[0], dlt = l0.total - f0.total, pc = f0.total ? dlt / Math.abs(f0.total) * 100 : null;
+        add(name + ' went from ' + indian(f0.total) + ' (' + f0.label + ') to ' + indian(l0.total) + ' (' + l0.label + ')' + (pc !== null ? ', ' + (dlt >= 0 ? 'up ' : 'down ') + pctText(Math.abs(pc)) : '') + '; peak ' + indian(pk.total) + ' in ' + pk.label + '.' + (trimmed ? ' The nearly empty first / last period is left out of the change.' : ''),
+            name + ' ' + indian(f0.total) + ' (' + f0.label + ') से ' + indian(l0.total) + ' (' + l0.label + ') ' + (dlt >= 0 ? 'तक बढ़ा' : 'तक घटा') + (pc !== null ? ' (' + pctText(Math.abs(pc)) + ')' : '') + '; शीर्ष ' + indian(pk.total) + ' (' + pk.label + ')।' + (trimmed ? ' लगभग खाली पहली / आख़िरी अवधि बदलाव में नहीं गिनी।' : ''));
       }
       if (data.others) add((data.others.count ? data.others.count + ' smaller groups are' : 'Smaller groups are') + ' combined as "Others".', (data.others.count ? data.others.count + ' छोटे समूह' : 'छोटे समूह') + ' "अन्य" में जोड़े गए।');
       if (data.blanks) add(indian(data.blanks) + ' rows have no value in the category column and are shown as "(blank)" or left out.', indian(data.blanks) + ' पंक्तियों में श्रेणी खाली है।');

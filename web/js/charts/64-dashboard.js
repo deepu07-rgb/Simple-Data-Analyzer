@@ -222,7 +222,12 @@
     zoom = zoom || 1; var lw = Math.round(w / zoom), lh = Math.round(h / zoom);
     var div = document.createElement('div'); div.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + lw + 'px;height:' + lh + 'px;background:#fff'; document.body.appendChild(div);
     var inst = echarts.init(div, null, { renderer: 'canvas', width: lw, height: lh });
-    inst.setOption(plainOption(out, true));
+    var po = plainOption(out, true);
+    if (po.legend && !Array.isArray(po.legend) && po.legend.show !== false) {   // a long legend wraps onto several rows: give it the room instead of drawing over the axis labels
+      var names = [].concat(po.series || []).map(function (sr) { return String(sr.name || ''); }).filter(Boolean), used = 0, rows = 1; names.forEach(function (nm) { var wd = 34 + 7.2 * nm.length; if (used + wd > lw - 40) { rows++; used = 0; } used += wd; });
+      if (rows > 1) { var gr = Array.isArray(po.grid) ? po.grid[0] : (po.grid = po.grid || {}); gr.bottom = Math.max(typeof gr.bottom === 'number' ? gr.bottom : 0, rows * 22 + 12); gr.containLabel = true; po.legend = Object.assign({}, po.legend, { bottom: 4 }); }
+    }
+    inst.setOption(po);
     var url = inst.getDataURL({ type: 'png', pixelRatio: zoom, backgroundColor: '#ffffff' }); inst.dispose(); div.remove(); return url;
   }
   function rowsText(out) { var n = rowsOf(out); return n ? CH.indian(n) + T(' rows', ' पंक्तियाँ') : ''; }
@@ -238,12 +243,15 @@
   function headerInfo() { var d = B.dash; return { title: d.title || docName() || T('Dashboard', 'डैशबोर्ड'), subtitle: d.sub || '' }; }
 
   // ---------------------------------------------------------------- PowerPoint
+  // the written findings (“What the data says”) go into both files; they were written for all rows, so say so when filters are on
+  function findingsOut() { var f = B.dash.findings; return Array.isArray(f) ? f.filter(function (x) { return typeof x === 'string' && x.trim(); }).slice(0, 12) : []; }
+  function findingsNote() { return (B.dash.filters || []).length ? T('Written for all rows when the dashboard was built; the dashboard filters are not applied to these lines.', 'ये पंक्तियाँ डैशबोर्ड बनते समय सभी पंक्तियों के लिए लिखी गईं; डैशबोर्ड फ़िल्टर इन पर लागू नहीं।') : ''; }
   function exportPptx() {
     var P = pins(); if (!P.length) { toast(T('Pin or add a chart first.', 'पहले कोई चार्ट लगाएँ या जोड़ें।'), 'info'); return; }
     U.busy(T('Building the presentation…', 'प्रस्तुति बन रही है…'));
     Promise.all([Promise.all(P.map(buildFor)), B.dash.kpi ? kpis() : Promise.resolve([])]).then(function (r) {
       var outs = r[0], hd = headerInfo();
-      return post('/api/dashboard/pptx', { title: hd.title, subtitle: hd.subtitle, date: today(), source: docName(), lang: hi() ? 'hi' : 'en', kpis: r[1],
+      return post('/api/dashboard/pptx', { title: hd.title, subtitle: hd.subtitle, date: today(), source: docName(), lang: hi() ? 'hi' : 'en', kpis: r[1], findings: findingsOut(), findingsNote: findingsNote(),
         slides: P.map(function (p, i) { return { title: titleOf(p), caption: outs[i].caption.slice(0, 3), note: p.note || '', rows: rowsText(outs[i]), image: chartPng(outs[i], 1660, 1060, 2.2) }; }) });
     }).then(function (blob) { U.busy(null); download(blob, STL.dashFileName(headerInfo().title, 'pptx')); toast(T('Presentation downloaded.', 'प्रस्तुति डाउनलोड हुई।'), 'success'); if (STL.logStep) STL.logStep('dashboard', { en: 'Dashboard exported to PowerPoint', hi: 'डैशबोर्ड PowerPoint में निर्यात' }); })
       .catch(function (e) { U.busy(null); toast(e.message, 'error'); });
@@ -303,7 +311,7 @@
       L.pages.forEach(function (pg) { pg.cards.forEach(function (c) { var capH = 92, chartH = c.h - 58 - capH - 14, chartW = c.w - 32; jobs.push(loadImg(chartPng(outs[c.i], chartW, Math.max(120, chartH), 1.45)).then(function (im) { c.img = im; c.cw = chartW; c.ch = Math.max(120, chartH); })); }); });
       return Promise.all(jobs).then(function () { return { outs: outs, k: k, L: L }; });
     }).then(function (s) {
-      var L = s.L, pages = [];
+      var L = s.L, pages = [], fo = findingsOut(), nPages = L.pages.length + (fo.length ? 1 : 0);
       L.pages.forEach(function (pg, pn) {
         var cv = document.createElement('canvas'); cv.width = L.W; cv.height = L.H; var ctx = cv.getContext('2d');
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, L.W, L.H); ctx.fillStyle = '#6d5bd0'; ctx.fillRect(0, 0, L.W, 14);
@@ -323,9 +331,20 @@
           lines.forEach(function (ln, i) { ctx.fillText(ln, c.x + 16, c.y + 52 + c.ch + 30 + i * 27); });
         });
         ctx.fillStyle = '#94a3b8'; ctx.font = '400 18px ' + FONT; ctx.fillText('Stellura  ·  ' + docName() + '  ·  ' + today(), L.M, L.H - 30);
-        var pn1 = (pn + 1) + ' / ' + L.pages.length; ctx.fillText(pn1, L.W - L.M - ctx.measureText(pn1).width, L.H - 30);
+        var pn1 = (pn + 1) + ' / ' + nPages; ctx.fillText(pn1, L.W - L.M - ctx.measureText(pn1).width, L.H - 30);
         pages.push(cv.toDataURL('image/png'));
       });
+      if (fo.length) {
+        var cv2 = document.createElement('canvas'); cv2.width = L.W; cv2.height = L.H; var c2 = cv2.getContext('2d');
+        c2.fillStyle = '#ffffff'; c2.fillRect(0, 0, L.W, L.H); c2.fillStyle = '#6d5bd0'; c2.fillRect(0, 0, L.W, 14); c2.textBaseline = 'alphabetic';
+        c2.fillStyle = '#1e1b4b'; c2.font = '700 28px ' + FONT; c2.fillText(wrapLines(c2, hd.title, L.W - 2 * L.M - 200, 1)[0] || '', L.M, L.M + 38); c2.fillStyle = '#e2e8f0'; c2.fillRect(L.M, L.M + 52, L.W - 2 * L.M, 2);
+        c2.fillStyle = '#6d5bd0'; c2.font = '700 34px ' + FONT; c2.fillText(T('What the data says', 'डेटा क्या बताता है'), L.M, L.M + 112);
+        var y2 = L.M + 164; c2.font = '400 24px ' + FONT;
+        fo.forEach(function (ft) { var lines = wrapLines(c2, ft, L.W - 2 * L.M - 40, 4); if (y2 + lines.length * 33 > L.H - 90) return; c2.fillStyle = '#6d5bd0'; c2.fillText('•', L.M, y2); c2.fillStyle = '#1e293b'; lines.forEach(function (ln, i) { c2.fillText(ln, L.M + 30, y2 + i * 33); }); y2 += lines.length * 33 + 16; });
+        var fn2 = findingsNote(); if (fn2) { c2.fillStyle = '#64748b'; c2.font = '400 20px ' + FONT; wrapLines(c2, fn2, L.W - 2 * L.M, 2).forEach(function (ln, i) { c2.fillText(ln, L.M, L.H - 70 + i * 26); }); }
+        c2.fillStyle = '#94a3b8'; c2.font = '400 18px ' + FONT; c2.fillText('Stellura  ·  ' + docName() + '  ·  ' + today(), L.M, L.H - 30); var pn2 = nPages + ' / ' + nPages; c2.fillText(pn2, L.W - L.M - c2.measureText(pn2).width, L.H - 30);
+        pages.push(cv2.toDataURL('image/png'));
+      }
       return post('/api/dashboard/pdf', { title: hd.title, pages: pages });
     }).then(function (blob) { U.busy(null); download(blob, STL.dashFileName(headerInfo().title, 'pdf')); toast(T('PDF downloaded.', 'PDF डाउनलोड हुआ।'), 'success'); if (STL.logStep) STL.logStep('dashboard', { en: 'Dashboard exported to PDF', hi: 'डैशबोर्ड PDF में निर्यात' }); })
       .catch(function (e) { U.busy(null); toast(e.message, 'error'); });
