@@ -29,7 +29,7 @@
   var CROSS = ['bar', 'column', 'pie', 'donut', 'treemap', 'stackedColumn', 'percentColumn'];
   function canCross(p) { var s = p.spec || {}; return CROSS.indexOf(p.type) >= 0 && s.x >= 0 && !s.time && !s.bands; }
   function ownX(pin) { return pin && pin.spec && pin.spec.x >= 0 ? pin.spec.x : -1; }
-  function bigFiltersFor(pin) { return dFilters().filter(function (f) { return f.col !== ownX(pin); }).map(function (f) { return { col: f.col, op: 'iin', value: f.values }; }); }   // a chart grouped by the filtered column keeps showing all its groups
+  function bigFiltersFor(pin) { return dFilters().filter(function (f) { return f.col !== ownX(pin); }).map(function (f) { return { col: f.col, op: 'iin', value: f.values.map(function (v) { return rawVal(f.col, v); }) }; }); }   // a chart grouped by the filtered column keeps showing all its groups
   function rowOk(r, c) {
     var v = String(r[c.col] == null ? '' : r[c.col]);
     if (c.op === 'eqcol') { var a = CH.num(r[c.col]), b = CH.num(r[c.col2]); return a !== null && b !== null && a === b; }
@@ -43,17 +43,31 @@
   function rowsFor(pin) {
     var idx = typeof getDisplayData === 'function' ? getDisplayData() : rawData.map(function (_, i) { return i; });
     var conds = (pin && pin.conds ? pin.conds : []).concat(dFilters().filter(function (f) { return f.col !== ownX(pin); }).map(function (f) { return { col: f.col, op: 'iin', values: f.values }; }));
-    return conds.length ? idx.filter(function (i) { return conds.every(function (c) { return rowOk(rawData[i], c); }); }) : idx;
+    var rd = RD(); return conds.length ? idx.filter(function (i) { return conds.every(function (c) { return rowOk(rd[i], c); }); }) : idx;
   }
 
   // ---------------------------------------------------------------- one chart for a pin, from the current rows
-  function envFor(pin) { return { hi: hi(), text: '#334155', sub: '#64748b', grid: 'rgba(148,163,184,.28)', palette: pin.palette || 'aurora' }; }
+  // a Large File typed in Kruti Dev / DevLys: the engine holds the old-font text, the dashboard shows it (and exports it) as Unicode Hindi
+  var LGY = { ds: null, lv: null }, LGS = { raw: null, n: -1, h: '', t: 0, lv: null };
+  function legacyFor() {
+    if (isBig()) {
+      var s = STL.bigCharts.sample; if (!s || s.ds !== BIG.ds) return LGY.ds === BIG.ds ? LGY.lv : null;
+      if (LGY.ds !== BIG.ds) LGY = { ds: BIG.ds, lv: STL.chat && STL.chat.legacyView ? STL.chat.legacyView(BIG.headers, s.rows) : null };
+      return LGY.lv;
+    }
+    if (typeof rawData === 'undefined' || !rawData || !STL.chat || !STL.chat.legacyView) return null;
+    var hk = headers.join('\u0001'), now = Date.now();   // a small file is read again a moment later, so a typed-in change is seen
+    if (LGS.raw === rawData && LGS.n === rawData.length && LGS.h === hk && now - LGS.t < 2500) return LGS.lv;
+    LGS = { raw: rawData, n: rawData.length, h: hk, t: now, lv: STL.chat.legacyView(headers, rawData) }; return LGS.lv;
+  }
+  function rawVal(col, v) { var lv = legacyFor(); return lv && lv.cols.indexOf(col) >= 0 && typeof v === 'string' && /[\u0900-\u097f]/.test(v) && STL.legacy ? STL.legacy.fromUnicode(v) : v; }
+  function envFor(pin) { var e = { hi: hi(), text: '#334155', sub: '#64748b', grid: 'rgba(148,163,184,.28)', palette: pin.palette || 'aurora' }, lv = legacyFor(); if (lv) e.legacy = lv; return e; }
   function buildFor(pin) {
     var sp = Object.assign({}, pin.spec, { title: '' });
     return Promise.resolve().then(function () {
-      if (isBig()) { var bf = bigFiltersFor(pin); if (bf.length) sp._filters = (sp._filters || []).concat(bf); return STL.bigCharts.build(pin.type, sp, envFor(pin)); }
+      if (isBig()) { return (STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample() : Promise.resolve()).then(function () { var bf = bigFiltersFor(pin); if (bf.length) sp._filters = (sp._filters || []).concat(bf); return STL.bigCharts.build(pin.type, sp, envFor(pin)); }); }
       var idx = rowsFor(pin);
-      var out = CH.build(pin.type, sp, headers, rawData, idx, envFor(pin)); out.rows = idx.length; return out;
+      var out = CH.build(pin.type, sp, HD(), RD(), idx, envFor(pin)); out.rows = idx.length; return out;
     });
   }
   function rowsOf(out) { return out.big ? out.big.matched : (out.rows || 0); }
@@ -80,18 +94,18 @@
     var label = t.label;
     if (isBig()) {
       var api = STL.bigCharts.api, sc = STL.bigCharts.scope(); sc = Object.assign({}, sc, { filters: (sc.filters || []).concat(bigFiltersFor(null)) });
-      var conds = t.cond ? [{ col: t.cond.col, op: 'eq', value: t.cond.value }] : [];
+      var conds = t.cond ? [{ col: t.cond.col, op: 'eq', value: rawVal(t.cond.col, t.cond.value) }] : [];
       var call = function (y, fn, cs) { return api('/api/engine/' + BIG.ds + '/chart', Object.assign({ kind: 'scalar', y: y, fn: fn, conds: cs }, sc)); };
       if (t.fn === 'pct') return Promise.all([call(-1, 'count', conds), call(-1, 'count', [])]).then(function (r) { return { label: label, value: r[1].n ? (Math.round(r[0].n / r[1].n * 1000) / 10) + '%' : '–' }; });
       if (t.fn === 'count') return call(-1, 'count', conds).then(function (r) { return { label: label, value: CH.indian(r.n) }; });
       return call(t.col, t.fn, conds).then(function (r) { return { label: label, value: fmtTile(r.value, t.fn) }; });
     }
-    var idx = rowsFor(null), all = idx.length; if (t.cond) idx = idx.filter(function (i) { return rowOk(rawData[i], { col: t.cond.col, op: 'eq', value: t.cond.value }); });
+    var idx = rowsFor(null), all = idx.length, rd0 = RD(); if (t.cond) idx = idx.filter(function (i) { return rowOk(rd0[i], { col: t.cond.col, op: 'eq', value: t.cond.value }); });
     var v;
     if (t.fn === 'pct') return Promise.resolve({ label: label, value: all ? (Math.round(idx.length / all * 1000) / 10) + '%' : '–' });
     if (t.fn === 'count') return Promise.resolve({ label: label, value: CH.indian(idx.length) });
-    if (t.fn === 'distinct') { var seen = {}; idx.forEach(function (i) { var x = String(rawData[i][t.col] == null ? '' : rawData[i][t.col]).trim(); if (x) seen[x] = 1; }); return Promise.resolve({ label: label, value: CH.indian(Object.keys(seen).length) }); }
-    var nums = []; idx.forEach(function (i) { var x = CH.num(rawData[i][t.col]); if (x !== null) nums.push(x); });
+    if (t.fn === 'distinct') { var seen = {}; idx.forEach(function (i) { var x = String(rd0[i][t.col] == null ? '' : rd0[i][t.col]).trim(); if (x) seen[x] = 1; }); return Promise.resolve({ label: label, value: CH.indian(Object.keys(seen).length) }); }
+    var nums = []; idx.forEach(function (i) { var x = CH.num(rd0[i][t.col]); if (x !== null) nums.push(x); });
     v = !nums.length ? null : t.fn === 'sum' ? nums.reduce(function (a, b) { return a + b; }, 0) : t.fn === 'median' ? (function () { var q = nums.slice().sort(function (a, b) { return a - b; }); return (q[(q.length - 1) >> 1] + q[q.length >> 1]) / 2; })() : nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
     return Promise.resolve({ label: label, value: fmtTile(v, t.fn) });
   }
@@ -112,8 +126,8 @@
       }
       var idx = rowsFor(null);
       var list = [{ label: T('Rows', 'पंक्तियाँ'), value: CH.indian(idx.length) }];
-      pick(CH.profile(headers, rawData, idx)).forEach(function (k) {
-        var sum = 0, cnt = 0; idx.forEach(function (i) { var x = CH.num(rawData[i][k.n.index]); if (x === null || (k.nz && x === 0)) return; sum += x; cnt++; });
+      var rd1 = RD(); pick(CH.profile(HD(), rd1, idx)).forEach(function (k) {
+        var sum = 0, cnt = 0; idx.forEach(function (i) { var x = CH.num(rd1[i][k.n.index]); if (x === null || (k.nz && x === 0)) return; sum += x; cnt++; });
         list.push({ label: k.label, value: fmtv(k.fn === 'avg' ? (cnt ? sum / cnt : null) : sum, k.fn) });
       });
       return list;
@@ -213,8 +227,8 @@
     o.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { P.splice(+b.dataset.rm, 1); savePins(); render(); }; });
     o.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function () { var p = P[+b.dataset.op]; close(); STL.openChartStudio({ type: p.type, spec: p.spec, palette: p.palette, keepTitle: true }); }; });
   }
-  function HD() { return isBig() ? BIG.headers : headers; }
-  function RD() { return isBig() ? STL.bigCharts.sample.rows : rawData; }
+  function HD() { var lv = legacyFor(); return lv ? lv.H : (isBig() ? BIG.headers : headers); }
+  function RD() { var lv = legacyFor(); return lv ? lv.R : (isBig() ? STL.bigCharts.sample.rows : rawData); }
 
   // ---------------------------------------------------------------- picture of a chart at an exact size
   // the picture is w x h pixels, but the chart is laid out `zoom` times smaller and drawn sharper, so axis text is as readable on a slide or paper as on screen

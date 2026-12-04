@@ -59,5 +59,10 @@ const ind = n => Math.round(n).toLocaleString('en-IN');
   a = await askQ('total qty by district'); const bq = by(brows, 0, 2, 'sum'); ok(DE.every(d => a.t.indexOf(ind(bq[d])) >= 0), 'large file: total quantity per district (6 groups) is exact', a.t.slice(0, 500));
   a = await askQ('only Tea'); const bt = by(brows.filter(r => r[1] === 'Tea'), 0, 2, 'sum'); ok(Object.keys(bt).length === 2 && Object.keys(bt).every(d => a.t.indexOf(ind(bt[d])) >= 0) && !/Ajmer|Kota/.test(a.t) && /only where “Item” = “Tea”/.test(a.t), 'large file: follow-up “only Tea” is applied by the engine', a.t.slice(0, 500));
   ok(errors.length === 0, 'No JavaScript errors', errors); ok(external.length === 0, 'No request left the computer', external);
+  // ---- “डैशबोर्ड बनाओ” (Unicode, and the same typed with a Kruti Dev keyboard) starts the automatic dashboard
+  await ev(() => { STL.board.pins = []; STL.board.dash = null; });
+  a = await askQ('डैशबोर्ड बनाओ'); ok(await ev(() => STL.board.pins.length >= 2), 'Hindi “डैशबोर्ड बनाओ” builds a dashboard of charts', a.t.slice(0, 300));
+  await ev(() => { STL.board.pins = []; STL.board.dash = null; });
+  a = await askQ('डैशबोर्ड तैयार करो'); ok(await ev(() => STL.board.pins.length >= 2), 'Hindi “डैशबोर्ड तैयार करो” builds a dashboard too', a.t.slice(0, 300));
   await browser.close(); fs.rmSync(dir, { recursive: true, force: true }); console.log(failures ? failures + ' FAILED' : 'ALL PASSED'); process.exit(failures ? 1 : 0);
 })().catch(x => { console.error(x); process.exit(1); });

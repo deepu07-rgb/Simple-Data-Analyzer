@@ -120,7 +120,7 @@
       if (type === 'heatmap' && !plan.hasG) return Promise.reject(new Error(T('Choose a second category column.', 'दूसरा श्रेणी कॉलम चुनें।')));
       if (type === 'sankey' && (!plan.hasG || spec.x === spec.g)) return Promise.reject(new Error(T('Choose two different category columns.', 'दो अलग श्रेणी कॉलम चुनें।')));
       return api('/api/engine/' + big.ds + '/chart', Object.assign({}, plan.req, sc)).then(function (res) {
-        if (lg) res = Object.assign({}, res, { rows: res.rows.map(function (r) { r = r.slice(); [spec.x, spec.g, spec.g2].forEach(function (c, k) { if (c >= 0 && lg.cols.indexOf(c) >= 0 && typeof r[k] === 'string' && r[k] !== '(Others)') r[k] = lg.conv(r[k]); }); return r; }) });
+        if (lg) res = Object.assign({}, res, { rows: res.rows.map(function (r) { r = r.slice(); [spec.x, spec.g, spec.g2].forEach(function (c, k) { if (c >= 0 && lg.cols.indexOf(c) >= 0 && typeof r[k] === 'string' && r[k] !== '(Others)' && r[k] !== '(blank)') r[k] = lg.conv(r[k]); }); return r; }) });
         var sy = BC.synth(res, plan, H, spec), s2 = BC.spec2(type, spec, plan, H);
         if (type === 'calendar' && !sy.rows.length) throw new Error(T('No dates could be read in this column.', 'इस कॉलम में कोई तारीख नहीं पढ़ी जा सकी।'));
         var c = CH.compute(type, s2, sy.headers, sy.rows, sy.idx, env);
