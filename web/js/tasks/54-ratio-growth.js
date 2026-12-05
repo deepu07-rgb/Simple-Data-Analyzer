@@ -51,7 +51,7 @@
   RG.util = { prepare: prepare, columnsNamed: columnsNamed, pos: pos, measures: measures, dateCols: dateCols, plain: plain, nameIs: nameIs, monthsIn: monthsIn, SALEW: SALEW, PROFITW: PROFITW, MONTHS: MONTHS };
 
   RG.read = function (q, ctx) {
-    if (!ctx || !ctx.cat || ctx.big || !ctx.R || !ctx.R.length) return null;
+    if (!ctx || !ctx.cat || (ctx.big && ctx.legacy) || !ctx.R || !ctx.R.length) return null;
     var raw = String(q || ''), text = prepare(raw, ctx), isMargin = MARGIN.test(raw), isPct = PCT_OF.test(raw) || PCT_OF.test(text), isGrowth = GROWTH.test(raw) || GROWTH.test(text);
     if (!isMargin && !isPct && !isGrowth) return null;
     if (/\b(add|create|insert|new|naya|nayi|jodo)\s+(a\s+)?(new\s+)?column\b|कॉलम\s*जोड़/i.test(raw)) return null;        // that is the formula builder
@@ -112,11 +112,37 @@
     if (k1 && k2 && k1 !== k2) { res.a = by[k1]; res.b = by[k2]; res.value = res.a ? (res.b / res.a - 1) * 100 : null; res.change = res.b - res.a; }
     return res;
   };
+  // the same figures through STL.source, so a Large File (which stays in the engine) is added up over every row
+  RG.computeAsync = function (r, ctx) {
+    var S = STL.source(ctx), conds = (r.conds || []).map(function (c) { return { col: c.col, op: 'ieq', value: c.value }; });
+    if (r.kind === 'ratio') {
+      return Promise.all([S.multi(conds, [{ col: r.num, fn: 'sum' }, { col: r.den, fn: 'sum' }]), r.by !== null && r.by !== undefined ? S.groups(r.by, r.num, 'sum', conds) : [], r.by !== null && r.by !== undefined ? S.groups(r.by, r.den, 'sum', conds) : []]).then(function (x) {
+        var a = x[0].v[0], b = x[0].v[1], out = { kind: 'ratio', num: a, den: b, rows: x[0].n, value: b ? a / b * 100 : null, groups: [] };
+        if (r.by !== null && r.by !== undefined) {
+          var dn = {}; x[2].forEach(function (g) { dn[g.k] = g; });
+          out.groups = x[1].map(function (g) { var d = dn[g.k] ? dn[g.k].v : 0; return { name: g.k || '—', num: g.v, den: d, rows: g.n, value: d ? g.v / d * 100 : null }; }).sort(function (p, q) { return (q.value || 0) - (p.value || 0); });
+        }
+        return out;
+      });
+    }
+    return Promise.all([S.months(r.t, r.y, 'sum', conds), S.count(conds)]).then(function (x) {
+      var keys = x[0].keys, by = {}; keys.forEach(function (k, i) { by[k] = x[0].v[i]; });
+      var pick = function (want, dflt) { if (!want) return dflt; if (typeof want === 'string') return by[want] !== undefined ? want : null; var f = keys.filter(function (k) { return +k.slice(5) === want.month; }); return f.length ? f[dflt === keys[0] ? 0 : f.length - 1] : null; };
+      var k1 = pick(r.from, keys[0]), k2 = pick(r.to, keys[keys.length - 1]);
+      if (r.from && !r.to && k1 && typeof r.from === 'object') { k2 = keys[keys.length - 1]; }
+      var res = { kind: 'growth', months: keys.map(function (k) { return { k: k, v: by[k] }; }), from: k1, to: k2, rows: x[1] };
+      if (k1 && k2 && k1 !== k2) { res.a = by[k1]; res.b = by[k2]; res.value = res.a ? (res.b / res.a - 1) * 100 : null; res.change = res.b - res.a; }
+      return res;
+    });
+  };
   RG.fmtPct = function (v, signed) { return v === null || v === undefined || isNaN(v) ? '–' : (signed && v >= 0 ? '+' : (v < 0 ? '−' : '')) + plain(Math.abs(v), 2) + '%'; };
 
   // ---------------------------------------------------------------- the chat card
   RG.answer = function (q, ctx, r, title) {
-    var C = STL.chat, f = RG.compute(r, ctx.R, ctx), H = ctx.H, card, filt = (r.conds || []).map(function (c) { return '“' + c.name + '” = “' + c.value + '”'; });
+    return RG.computeAsync(r, ctx).then(function (f) { return RG.render(q, ctx, r, title, f); }, function (e) { var c = STL.chat.api.addCard(title || q, '<div class="big-err">' + esc(e && e.message || String(e)) + '</div>'); STL.chat.api.wire(c); });
+  };
+  RG.render = function (q, ctx, r, title, f) {
+    var C = STL.chat, H = ctx.H, card, filt = (r.conds || []).map(function (c) { return '“' + c.name + '” = “' + c.value + '”'; });
     var used = '<div class="ch-used">🧾 ' + esc(T('What this used: ', 'इसमें क्या लिया: ') + plain(f.rows) + T(' rows', ' पंक्तियाँ') + (filt.length ? ' · ' + T('only where ', 'केवल जहाँ ') + filt.join(', ') : '') + ' · ' + T('columns: ', 'कॉलम: ') +
       (r.kind === 'ratio' ? '“' + H[r.num] + '”, “' + H[r.den] + '”' : '“' + H[r.y] + '”, “' + H[r.t] + '”')) + '</div>';
     if (r.kind === 'ratio') {

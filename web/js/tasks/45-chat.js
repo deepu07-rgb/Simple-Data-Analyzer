@@ -484,11 +484,53 @@
       scrollDown();
     }).catch(function (e) { card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="big-err">' + esc(e.message) + '</div>'; });
   }
+  // ------------------------------------------------------------ "Did you mean …?" — closest guesses when nothing matched
+  // Words of the question are matched to column names and to the listed values of the file (a small spelling slip is allowed);
+  // each match is turned into a plain question the chat already answers. Nothing is calculated until the person presses one.
+  function lev1(a, b) { var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) d[i] = [i]; for (j = 1; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
+  function closeWord(w, t) {
+    w = String(w).toLowerCase(); t = String(t).toLowerCase(); if (w.length < 3 || t.length < 3) return false;
+    if (w === t || w.indexOf(t) === 0 || t.indexOf(w) === 0 && w.length >= 4) return true;
+    try { if (A.sameWord(w, t)) return true; } catch (e) {}
+    var lim = Math.max(w.length, t.length) >= 7 ? 2 : 1; return Math.abs(w.length - t.length) <= lim && lev1(w, t) <= lim;
+  }
+  C.guesses = function (q, ctx) {
+    var STOP = /^(what|whats|the|about|tell|show|give|with|from|this|that|which|how|many|much|are|for|and|was|were|did|does|can|you|please|all|any|get|let|total)$/, words = String(q || '').toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).filter(function (w) { return w.length >= 3 && !STOP.test(w); }), cat = ctx.cat || [], out = [], seen = {};
+    function add(label, ask) { if (!seen[ask] && out.length < 4) { seen[ask] = 1; out.push([label, ask]); } }
+    var ms = cat.filter(function (c) { return c.measure; }), gs = cat.filter(function (c) { return c.cat && c.catOk && !c.measure && !c.date && c.vals && c.vals.length >= 2 && c.vals.length <= 60; }), dc = cat.filter(function (c) { return c.date; })[0];
+    var m0 = ms[0], g0 = gs[0];
+    var colHit = cat.filter(function (c) { var nw = String(c.name).toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).filter(Boolean); return nw.some(function (n) { return words.some(function (w) { return closeWord(w, n); }); }); });
+    var valHit = []; gs.forEach(function (g) { (g.vals || []).some(function (v) { var t = String(v).trim(); if (t.length >= 2 && words.some(function (w) { return closeWord(w, t.toLowerCase()); })) { valHit.push({ g: g, v: t }); return true; } return false; }); });
+    colHit.forEach(function (c) {
+      if (c.measure) { add(T('Total ', 'कुल ') + c.name, 'total ' + c.name); add(T('Average ', 'औसत ') + c.name, 'average ' + c.name); if (g0 && g0.i !== c.i) add(c.name + T(' by ', ' के अनुसार ') + g0.name, 'total ' + c.name + ' by ' + g0.name); if (dc && dc.i !== c.i) add(T('Monthly ', 'मासिक ') + c.name, 'monthly ' + c.name); }
+      else if (c.cat && !c.date && gs.indexOf(c) >= 0) { if (m0) add(m0.name + T(' by ', ' के अनुसार ') + c.name, 'total ' + m0.name + ' by ' + c.name); add(T('How many rows in each ', 'हर ') + c.name + T('', ' में कितनी पंक्तियाँ'), 'count by ' + c.name); }
+    });
+    valHit.forEach(function (h) { if (m0) add(T('Total ', 'कुल ') + m0.name + T(' for ', ' — ') + h.v, 'total ' + m0.name + ' for ' + h.v); add(T('How many rows have ', 'कितनी पंक्तियाँ: ') + h.v, 'how many ' + h.v); });
+    if (!out.length && m0) { add(T('A first look at this data', 'इस डेटा पर पहली नज़र'), 'what should I look at first'); add(T('Total ', 'कुल ') + m0.name, 'total ' + m0.name); if (g0) add(m0.name + T(' by ', ' के अनुसार ') + g0.name, 'total ' + m0.name + ' by ' + g0.name); }
+    return out;
+  };
+  // an opt-in list of the questions the chat could not answer, kept only on this computer (the question text only, never the rows)
+  var LOGKEY = 'stellura_unanswered', LOGON = 'stellura_unanswered_on';
+  function logOn() { try { return localStorage.getItem(LOGON) === '1'; } catch (e) { return false; } }
+  function logList() { try { return JSON.parse(localStorage.getItem(LOGKEY) || '[]'); } catch (e) { return []; } }
+  function logAdd(q) { if (!logOn()) return; try { var l = logList(); if (l.indexOf(q) < 0) l.push(q); localStorage.setItem(LOGKEY, JSON.stringify(l.slice(-200))); } catch (e) {} }
+  C.unanswered = { on: logOn, list: logList, add: logAdd, set: function (v) { try { localStorage.setItem(LOGON, v ? '1' : '0'); } catch (e) {} }, clear: function () { try { localStorage.removeItem(LOGKEY); } catch (e) {} } };
+  function logHtml() {
+    return '<div class="ch-say" style="margin-top:8px;font-size:11.5px;opacity:.85"><label style="cursor:pointer"><input type="checkbox" data-logon' + (logOn() ? ' checked' : '') + '> ' + T('Keep a list of questions I could not answer, on this computer only (no data is saved)', 'जिन सवालों का जवाब नहीं मिला उनकी सूची इसी कंप्यूटर पर रखें (कोई डेटा सेव नहीं होता)') + '</label>' +
+      (logList().length ? ' · <a href="#" data-logdl>' + T('Download the list', 'सूची डाउनलोड करें') + ' (' + logList().length + ')</a> · <a href="#" data-logclr>' + T('Clear', 'मिटाएँ') + '</a>' : '') + '</div>';
+  }
+  function wireLog(card) {
+    var cb = card.querySelector('[data-logon]'); if (cb) cb.onchange = function () { C.unanswered.set(cb.checked); };
+    var dl = card.querySelector('[data-logdl]'); if (dl) dl.onclick = function (e) { e.preventDefault(); var b = new Blob([logList().join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'stellura-unanswered-questions.txt'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+    var cl = card.querySelector('[data-logclr]'); if (cl) cl.onclick = function (e) { e.preventDefault(); C.unanswered.clear(); cl.parentNode.querySelector('[data-logdl]') && (cl.parentNode.querySelector('[data-logdl]').remove()); cl.remove(); };
+  }
   function notUnderstood(q, ctx, u, title, aiTried) {
+    var dm = []; try { dm = C.guesses(q, ctx); } catch (e) {} logAdd(q);
     var card = addCard(title, '<div>' + esc(u.res.say && u.res.intent === 'none' && u.res.say !== 'I could not match your words to this file.' ? u.res.say : T('I could not match your words to this file, so I did not calculate anything.', 'मैं आपके शब्द इस फ़ाइल से नहीं मिला सका, इसलिए कुछ नहीं गिना।')) + '</div>' +
       (aiTried ? '<div class="ch-say" style="margin-top:6px">🤖 ' + esc(aiTried) + '</div>' : '') +
-      '<div class="ch-say" style="margin-top:6px">' + T('Use a column name from the file, for example one of these:', 'फ़ाइल के किसी कॉलम का नाम लिखें, जैसे इनमें से कोई:') + ' ' + esc(ctx.H.slice(0, 8).join(', ')) + '</div>' + choicesHtml(u.res, q) + exChips((u.res.examples && u.res.examples.length ? u.res.examples : examples(ctx))));
-    wire(card);
+      (dm.length ? '<div class="ch-say" style="margin-top:8px"><b>' + T('Did you mean:', 'क्या आपका मतलब यह था:') + '</b></div><div class="ch-acts" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">' + dm.map(function (g) { return chip(g[0], g[1]); }).join('') + '</div>' : '') +
+      '<div class="ch-say" style="margin-top:6px">' + T('Use a column name from the file, for example one of these:', 'फ़ाइल के किसी कॉलम का नाम लिखें, जैसे इनमें से कोई:') + ' ' + esc(ctx.H.slice(0, 8).join(', ')) + '</div>' + choicesHtml(u.res, q) + exChips((u.res.examples && u.res.examples.length ? u.res.examples : examples(ctx))) + logHtml());
+    wire(card); wireLog(card);
     return Promise.resolve();
   }
 
