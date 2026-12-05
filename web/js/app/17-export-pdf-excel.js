@@ -407,6 +407,7 @@ function checkHindiEncodingInData() {
       else if (enc === 'krutidev') krutidevCells++;
     });
   });
+  try { if (window.STL && STL.fixFont && STL.fixFont.offer()) return; } catch (e) { /* the plain notice below is used */ }
   if (krutidevCells >= 3) {
     setTimeout(() => toast(
       `Krutidev/Devlys Hindi detected in ${krutidevCells} cells. Use Hindi panel → Convert to Unicode, or select cells and set Krutidev 010 font.`,

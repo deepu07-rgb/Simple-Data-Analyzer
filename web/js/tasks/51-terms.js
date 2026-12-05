@@ -39,7 +39,7 @@ var TERMS = (function () {
       + ' <a class="ta-btn" id="taMail" href="mailto:' + MAIL + '?subject=' + subj + '">' + (h ? '✉ अपडेट माँगें' : '✉ Ask for the latest version') + '</a></div>'
       + '<div class="ta-upd"><b>' + (h ? 'इंस्टॉलेशन जाँच' : 'Check my installation') + '</b> — '
       + (h ? 'देखें कि ऐप को चाहिए वाली फ़ाइलें और हिस्से इस कंप्यूटर पर हैं या नहीं। कुछ बाहर नहीं भेजा जाता।' : 'See whether the files and parts the app needs are on this computer. Nothing is sent anywhere.')
-      + ' <button type="button" class="ta-btn" id="taCheck">' + (h ? '🔍 जाँचें' : '🔍 Check now') + '</button><div id="taCheckOut"></div></div>';
+      + ' <button type="button" class="ta-btn" id="taCheck">' + (h ? '🔍 जाँचें' : '🔍 Check now') + '</button> <a class="ta-btn" id="taTrouble" href="/static/guide/troubleshooting.html" target="_blank" rel="noopener">' + (h ? '🛠 समस्या समाधान' : '🛠 Troubleshooting') + '</a><div id="taCheckOut"></div></div>';
   }
   function accepted() { try { return localStorage.getItem(KEY) === VERSION; } catch (e) { return true; } }
   function setLang(l) {

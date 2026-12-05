@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellura — समस्या समाधान / Troubleshooting</title>
+<style>
+  @font-face { font-family: 'GuideDev'; src: url('../fonts/NotoSansDevanagari-Regular.ttf'); font-weight: 100 900 }
+  :root { --bg: #f7f6fc; --card: #fff; --ink: #1e1b4b; --sub: #5b6478; --line: #e2e1ef; --acc: #6d5bd0; --tip: #ecfdf5; --tipb: #10b981; --warn: #fff7ed; --warnb: #f59e0b }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14132a; --card: #1d1b38; --ink: #ecebff; --sub: #a5a8c4; --line: #34325a; --tip: #10281f; --warn: #2e2312 } }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 'GuideDev', 'Noto Sans Devanagari', 'Mangal', 'Nirmala UI', 'Inter', 'Segoe UI', system-ui, sans-serif }
+  header { background: linear-gradient(135deg, #4f3fb8, #6d5bd0 55%, #8f7de0); color: #fff; padding: 30px 22px 24px }
+  header h1 { margin: 0 0 4px; font-size: 28px; line-height: 1.3 } header p { margin: 0; opacity: .92 }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 18px 16px 50px }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px }
+  .bar button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 14px; cursor: pointer; font: inherit; font-size: 14px }
+  .bar button.on { background: var(--acc); border-color: var(--acc); color: #fff }
+  .bar .sp { margin-left: auto }
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; margin-bottom: 16px }
+  .toc a { display: block; color: var(--ink); text-decoration: none; padding: 3px 0 } .toc a:hover { color: var(--acc) }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 22px; margin: 0 0 14px; scroll-margin-top: 12px; break-inside: avoid }
+  section h2 { margin: 0 0 2px; font-size: 20px }
+  section h2 small { display: block; font-size: 14px; font-weight: 400; color: var(--sub) }
+  .n { display: inline-flex; width: 28px; height: 28px; border-radius: 50%; background: var(--acc); color: #fff; align-items: center; justify-content: center; font-size: 15px; margin-right: 8px; vertical-align: 2px }
+  ol, ul { margin: .5em 0; padding-left: 1.4em } li { margin: .35em 0 }
+  .en { color: var(--sub); font-size: 14.5px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; line-height: 1.55 }
+  body.only-hi .en { display: none } body.only-en .hi-t { display: none }
+  code, kbd { background: rgba(109, 91, 208, .12); padding: 1px 6px; border-radius: 6px; font-size: .92em; font-family: Consolas, 'Courier New', monospace }
+  .callout { border-left: 4px solid var(--tipb); background: var(--tip); padding: 8px 14px; border-radius: 0 10px 10px 0; margin: .8em 0 }
+  .callout.warn { border-color: var(--warnb); background: var(--warn) }
+  footer { text-align: center; color: var(--sub); font-size: 14px; margin-top: 24px }
+  @media print { header { background: none; color: #000; padding: 0 0 8px; border-bottom: 2px solid #6d5bd0 } .bar { display: none } body { background: #fff } section, .toc { border-color: #bbb } }
+</style>
+</head>
+<body>
+<header>
+  <h1>समस्या समाधान · Troubleshooting</h1>
+  <p>Stellura में अक्सर आने वाली समस्याएँ और उनका सरल हल · The common problems and how to fix them</p>
+</header>
+<div class="wrap">
+  <div class="bar">
+    <button id="b-both" class="on" onclick="lang('')">हिन्दी + English</button>
+    <button id="b-hi" onclick="lang('only-hi')">केवल हिन्दी</button>
+    <button id="b-en" onclick="lang('only-en')">English only</button>
+    <button class="sp" onclick="window.print()">🖨 छापें / Print</button>
+  </div>
+
+  <div class="toc">
+    <a href="#s1">1 · start.bat चलाने पर “Python runtime not found” या विंडो तुरंत बंद</a>
+    <a href="#s2">2 · ब्राउज़र नहीं खुला, या पेज खाली है</a>
+    <a href="#s3">3 · “पोर्ट व्यस्त है” — दूसरा प्रोग्राम या पुरानी कॉपी चल रही है</a>
+    <a href="#s4">4 · फ़ाइल नहीं खुल रही</a>
+    <a href="#s5">5 · हिन्दी अजीब अक्षरों (t;iqj) में दिख रही है</a>
+    <a href="#s6">6 · पहली बार चलाने पर इंटरनेट माँगता है, डाउनलोड रुका है, “AI Offline” दिखता है</a>
+    <a href="#s7">7 · काम खो गया या गलती से बदल गया</a>
+    <a href="#s8">8 · फिर भी हल नहीं हुआ</a>
+  </div>
+
+  <section id="s1">
+    <h2><span class="n">1</span><span class="hi-t">start.bat चलाने पर “Python runtime not found” या काली विंडो तुरंत बंद हो जाती है</span><small class="en">“Python runtime not found”, or the black window closes at once</small></h2>
+    <div class="hi-t">
+      <p>इसका मतलब है कि Stellura का फ़ोल्डर अधूरा है — आम तौर पर ZIP को पूरा खोला (Extract) नहीं गया।</p>
+      <ol>
+        <li>ZIP फ़ाइल पर दायाँ क्लिक करें → <b>Extract All / सभी निकालें</b>। ZIP के भीतर से सीधे <code>start.bat</code> न चलाएँ।</li>
+        <li>फ़ोल्डर के अंदर <code>runtime</code> नाम का फ़ोल्डर होना चाहिए। <code>start.bat</code> को अकेले किसी दूसरी जगह न ले जाएँ — पूरा फ़ोल्डर साथ रहे।</li>
+        <li>अगर इंस्टॉलर से लगाया है, तो Start Menu में <b>Stellura</b> से चलाएँ।</li>
+        <li>फिर भी वही संदेश आए तो पूरा पैकेज दोबारा डाउनलोड करें।</li>
+      </ol>
+    </div>
+    <div class="en"><ol>
+      <li>Right-click the ZIP → <b>Extract All</b>. Do not run <code>start.bat</code> from inside the ZIP.</li>
+      <li>The folder must contain a <code>runtime</code> folder. Keep the whole folder together; do not move <code>start.bat</code> alone.</li>
+      <li>If you used the installer, start Stellura from the Start Menu.</li>
+      <li>If the same message comes again, download the whole package again.</li>
+    </ol></div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="n">2</span><span class="hi-t">ब्राउज़र नहीं खुला, या पेज खाली है</span><small class="en">The browser did not open, or the page is blank</small></h2>
+    <div class="hi-t">
+      <ol>
+        <li><code>start.bat</code> चलाने के बाद 10–20 सेकंड रुकें; पहली बार थोड़ा अधिक समय लगता है।</li>
+        <li>Chrome या Edge खोलें और ऊपर पते की पट्टी में <code>http://localhost:5000</code> लिखकर Enter दबाएँ।</li>
+        <li>पता सही है या नहीं, यह जाँचने के लिए <code>http://localhost:5000/api/health</code> खोलें। उसमें <code>"status":"ok"</code> दिखे तो Stellura चल रहा है — पेज को <kbd>Ctrl</kbd>+<kbd>F5</kbd> से दोबारा लोड करें।</li>
+        <li>कुछ भी न दिखे तो <code>stop.bat</code> चलाएँ, 5 सेकंड रुकें और फिर <code>start.bat</code> चलाएँ।</li>
+        <li>Stellura केवल आपके ही कंप्यूटर पर चलता है (<code>127.0.0.1</code>); यह किसी दूसरे कंप्यूटर से नहीं खुलेगा, और इंटरनेट की ज़रूरत इसके चलने के लिए नहीं है।</li>
+      </ol>
+    </div>
+    <div class="en"><ol>
+      <li>After <code>start.bat</code>, wait 10–20 seconds; the first start takes longer.</li>
+      <li>Open Chrome or Edge and type <code>http://localhost:5000</code> in the address bar.</li>
+      <li>Open <code>http://localhost:5000/api/health</code>. If it shows <code>"status":"ok"</code>, Stellura is running — reload the page with <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</li>
+      <li>If nothing shows, run <code>stop.bat</code>, wait 5 seconds, then run <code>start.bat</code> again.</li>
+      <li>Stellura runs only on your own computer (<code>127.0.0.1</code>); other computers cannot open it, and it does not need the internet to run.</li>
+    </ol></div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="n">3</span><span class="hi-t">“पोर्ट व्यस्त है” — दूसरा प्रोग्राम या पुरानी कॉपी चल रही है</span><small class="en">The port is busy — another program or an old copy is running</small></h2>
+    <div class="hi-t">
+      <p>Stellura पता <code>localhost:5000</code> इस्तेमाल करता है। अगर पिछली कॉपी बंद नहीं हुई, या कोई दूसरा प्रोग्राम वही पोर्ट ले रहा है, तो नई कॉपी शुरू नहीं होती और ब्राउज़र पुराना या गलत पेज दिखा सकता है।</p>
+      <ol>
+        <li><code>stop.bat</code> पर डबल क्लिक करें (यह केवल Stellura को बंद करता है), 5 सेकंड रुकें, फिर <code>start.bat</code> चलाएँ।</li>
+        <li>न चले तो कंप्यूटर एक बार Restart करें और केवल <code>start.bat</code> चलाएँ।</li>
+        <li>फिर भी पोर्ट खाली न हो तो पोर्ट बदलें: <code>start.bat</code> पर दायाँ क्लिक → <b>Edit</b>; पंक्ति <code>set PORT=5000</code> में 5000 की जगह <code>5001</code> लिखें; Save करें; फिर <code>start.bat</code> चलाएँ। अब पता <code>http://localhost:5001</code> होगा।</li>
+      </ol>
+    </div>
+    <div class="en"><ol>
+      <li>Double-click <code>stop.bat</code> (it stops only Stellura), wait 5 seconds, then run <code>start.bat</code>.</li>
+      <li>If that does not help, restart the computer once and run only <code>start.bat</code>.</li>
+      <li>If the port is still taken, change it: right-click <code>start.bat</code> → <b>Edit</b>, change <code>set PORT=5000</code> to <code>set PORT=5001</code>, save, and run <code>start.bat</code>. The address is then <code>http://localhost:5001</code>.</li>
+    </ol></div>
+    <div class="callout warn hi-t">पोर्ट बदलने पर पुरानी शॉर्टकट वाली लिंक <code>localhost:5000</code> नहीं खुलेगी — नया पता ब्राउज़र में बुकमार्क कर लें।</div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="n">4</span><span class="hi-t">फ़ाइल नहीं खुल रही</span><small class="en">The file will not open</small></h2>
+    <div class="hi-t">
+      <ul>
+        <li>केवल <b>.xlsx, .xls, .csv (और .tsv)</b> फ़ाइलें खुलती हैं। दूसरे प्रकार (जैसे .pdf, .ods, .xlsb) को पहले Excel में खोलकर <b>.xlsx</b> में Save As करें।</li>
+        <li>अगर फ़ाइल खोलने के लिए पासवर्ड लगा है, तो Excel में पासवर्ड हटाकर नई प्रति सहेजें और वह प्रति खोलें।</li>
+        <li>फ़ाइल Excel में खुली हुई हो तो उसे बंद करें, या प्रति बनाकर (Copy-Paste) Desktop पर रखें और वही खोलें।</li>
+        <li>CSV में हिन्दी <code>?</code> या डिब्बों जैसी दिखे तो Excel में <b>Save As → CSV UTF-8</b> चुनकर दोबारा सहेजें।</li>
+        <li>लाखों पंक्तियों की बहुत बड़ी फ़ाइल हो तो होम स्क्रीन पर <b>“बड़ी फ़ाइल खोलें”</b> (Open a large file) चुनें।</li>
+        <li>बिना किसी कारण के न खुले तो फ़ाइल को Desktop पर प्रति बनाकर खोलें, और <b>More → About &amp; Terms → इंस्टॉलेशन जाँच</b> चलाएँ।</li>
+      </ul>
+    </div>
+    <div class="en"><ul>
+      <li>Only <b>.xlsx, .xls, .csv (and .tsv)</b> files open. For other types (.pdf, .ods, .xlsb) open them in Excel first and Save As <b>.xlsx</b>.</li>
+      <li>If the file needs a password to open, remove the password in Excel, save a copy, and open the copy.</li>
+      <li>If the file is open in Excel, close it, or copy it to the Desktop and open the copy.</li>
+      <li>If Hindi in a CSV shows as <code>?</code> or boxes, re-save it from Excel as <b>CSV UTF-8</b>.</li>
+      <li>For a very big file (lakhs of rows) choose <b>Open a large file</b> on the home screen.</li>
+      <li>If it still fails, run <b>More → About &amp; Terms → Check my installation</b>.</li>
+    </ul></div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="n">5</span><span class="hi-t">हिन्दी अजीब अक्षरों में दिख रही है — जैसे <code>t;iqj</code>, <code>jktLFkku</code></span><small class="en">Hindi shows as strange English-looking letters</small></h2>
+    <div class="hi-t">
+      <p>यह फ़ाइल कृतिदेव (Kruti Dev) या देवलिस (DevLys) फ़ॉन्ट में टाइप की गई है। Stellura इसे पढ़ लेता है, पर दूसरे कंप्यूटर पर यह अंग्रेज़ी अक्षरों जैसी दिखती है और छाँटी या खोजी नहीं जा सकती।</p>
+      <ol>
+        <li><b>More → पुराने फ़ॉन्ट का हिंदी ठीक करें</b> चुनें (या फ़ाइल खुलते ही आने वाले संदेश में <b>ठीक करें</b> दबाएँ)।</li>
+        <li>कॉलम और उदाहरण देखकर <b>अभी ठीक करें</b> दबाएँ। अब पाठ सामान्य यूनिकोड हिन्दी बन जाता है।</li>
+        <li>गलती लगे तो <kbd>Ctrl</kbd>+<kbd>Z</kbd> से पुराना रूप वापस आ जाता है।</li>
+      </ol>
+    </div>
+    <div class="en"><ol>
+      <li>Choose <b>More → Fix old-font Hindi text</b> (or press <b>Fix it</b> in the notice shown when the file opens).</li>
+      <li>Check the columns and examples, then press <b>Fix now</b>. The text becomes normal Unicode Hindi.</li>
+      <li>If it looks wrong, <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old text back.</li>
+    </ol></div>
+  </section>
+
+  <section id="s6">
+    <h2><span class="n">6</span><span class="hi-t">पहली बार चलाने पर इंटरनेट माँगता है, डाउनलोड रुका है, या “AI Offline” दिखता है</span><small class="en">First start asks for the internet, a download is stuck, or “AI Offline” is shown</small></h2>
+    <div class="hi-t">
+      <ul>
+        <li>Stellura का <b>AI भाग वैकल्पिक</b> है। योग, चार्ट, डैशबोर्ड, सफ़ाई, नाम-मिलान, रिपोर्ट — सब AI के बिना चलते हैं। “AI Offline” दिखना कोई त्रुटि नहीं है।</li>
+        <li>पहली बार <code>start.bat</code> AI इंजन और मॉडल डाउनलोड करने की कोशिश करता है (कई GB, धीमे इंटरनेट पर 10–25 मिनट)। इंटरनेट न हो तो डाउनलोड विफल होता है और संदेश आता है कि <b>ऐप बिना AI के चलेगा</b> — Stellura फिर भी खुल जाता है।</li>
+        <li>अगर <code>[ERR] Package install failed</code> आए, तो एक बार इंटरनेट जोड़कर <code>start.bat</code> दोबारा चलाएँ। (इंस्टॉलर वाली प्रति में आम तौर पर यह ज़रूरी नहीं पड़ता।)</li>
+        <li>डाउनलोड के दौरान विंडो बंद न करें; पूरा होने दें, या <code>stop.bat</code> चलाकर बाद में दोबारा शुरू करें।</li>
+      </ul>
+    </div>
+    <div class="en"><ul>
+      <li>The <b>AI part is optional</b>. Totals, charts, dashboards, cleaning, name matching and reports all work without it. “AI Offline” is not an error.</li>
+      <li>On the first start <code>start.bat</code> tries to download the AI engine and a model (several GB; 10–25 minutes on a slow line). With no internet the download fails and Stellura says it will <b>run without AI</b> — it still opens.</li>
+      <li>If <code>[ERR] Package install failed</code> appears, connect to the internet once and run <code>start.bat</code> again. (The installer version normally does not need this.)</li>
+      <li>Do not close the window during a download; let it finish, or run <code>stop.bat</code> and start again later.</li>
+    </ul></div>
+  </section>
+
+  <section id="s7">
+    <h2><span class="n">7</span><span class="hi-t">काम खो गया या गलती से बदल गया</span><small class="en">Work was lost or changed by mistake</small></h2>
+    <div class="hi-t">
+      <ul>
+        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) से पिछला बदलाव वापस आता है; <kbd>Ctrl</kbd>+<kbd>Y</kbd> से दोबारा लागू होता है।</li>
+        <li>ऊपर “Auto-saved” दिखता है — खुली हुई तालिका की एक प्रति इसी ब्राउज़र में अपने आप रखी जाती है (छोटी और मध्यम फ़ाइलों के लिए ठीक है)। महत्वपूर्ण काम के लिए नीचे वाला <b>Projects</b> उपयोग करें।</li>
+        <li>लंबे काम के लिए <b>More → Projects</b> से नाम देकर सहेजें। प्रोजेक्ट आपके यूज़र फ़ोल्डर के <code>Stellura</code> फ़ोल्डर में (<code>C:\Users\आपका-नाम\Stellura</code>) रखे जाते हैं।</li>
+        <li>मूल फ़ाइल को Stellura नहीं बदलता; फिर भी महत्वपूर्ण फ़ाइल का बैकअप अलग रखें।</li>
+      </ul>
+    </div>
+    <div class="en"><ul>
+      <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> (Undo) brings the last change back; <kbd>Ctrl</kbd>+<kbd>Y</kbd> applies it again.</li>
+      <li>“Auto-saved” is shown at the top: a copy of the open table is kept automatically in this browser (fine for small and medium files). For important work use <b>Projects</b>, below.</li>
+      <li>For longer work, save with a name from <b>More → Projects</b>. Projects are kept in the <code>Stellura</code> folder inside your user folder (<code>C:\Users\your-name\Stellura</code>).</li>
+      <li>Stellura does not change the original file; still, keep a backup of important files.</li>
+    </ul></div>
+  </section>
+
+  <section id="s8">
+    <h2><span class="n">8</span><span class="hi-t">फिर भी हल नहीं हुआ</span><small class="en">Still not solved</small></h2>
+    <div class="hi-t">
+      <ol>
+        <li><b>More → About &amp; Terms</b> खोलें और <b>इंस्टॉलेशन जाँच</b> दबाएँ। यह बताता है कि क्या कुछ गायब या अधूरा है।</li>
+        <li><b>रिपोर्ट कॉपी करें</b> दबाकर परिणाम कॉपी करें।</li>
+        <li>उसे ईमेल में चिपकाकर भेजें: <b>नीरज पुरोहित · purohitneeraj87@gmail.com</b>। साथ में बताएँ कि क्या करते समय क्या दिखा।</li>
+      </ol>
+      <div class="callout warn">ईमेल में अपनी डेटा फ़ाइल या गोपनीय जानकारी न भेजें। इंस्टॉलेशन जाँच की रिपोर्ट में फ़ोल्डर और सिस्टम की जानकारी होती है, आपका डेटा नहीं।</div>
+    </div>
+    <div class="en"><ol>
+      <li>Open <b>More → About &amp; Terms</b> and press <b>Check my installation</b>. It says what is missing or incomplete.</li>
+      <li>Press <b>Copy report</b>.</li>
+      <li>Paste it into an email to <b>Neeraj Purohit · purohitneeraj87@gmail.com</b> and say what you were doing when it happened.</li>
+    </ol>
+    <p><b>Do not email your data file or confidential information.</b> The installation report holds folder and system information, not your data.</p></div>
+  </section>
+
+  <footer>Developed by <b>Neeraj Purohit</b> · purohitneeraj87@gmail.com · निःशुल्क, केवल गैर-व्यावसायिक उपयोग के लिए · Free for non-commercial use</footer>
+</div>
+<script>
+function lang(c) { document.body.className = c; ['both', 'hi', 'en'].forEach(function (k) { document.getElementById('b-' + k).className = ''; }); document.getElementById(c === 'only-hi' ? 'b-hi' : c === 'only-en' ? 'b-en' : 'b-both').className = 'on'; try { localStorage.setItem('stl_ts_lang', c); } catch (e) {} }
+try { var c = localStorage.getItem('stl_ts_lang'); if (c) lang(c); } catch (e) {}
+</script>
+</body>
+</html>

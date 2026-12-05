@@ -68,9 +68,11 @@
 @file js/reports/41-pendency-radar.js
 @file js/reports/42-change-radar.js
 @file js/reports/43-report-autopilot.js
+@file js/reports/44-monthly-report.js
 @file js/reports/50-ui-autopilot.js
 @file js/reports/51-ui-radars.js
 @file js/reports/52-ui-letters-names.js
+@file js/reports/53-ui-monthly.js
 @file js/charts/60-chart-engine.js
 @file js/charts/61-chart-studio.js
 @file js/charts/62-table-viz.js
@@ -87,5 +89,6 @@
 @file js/tasks/48-cell-typing.js
 @file js/tasks/50-dash-planner.js
 @file js/tasks/51-terms.js
+@file js/tasks/52-fix-oldfont.js
 @file js/tasks/49-chat-dashboard.js
 @file html/90-tail.html

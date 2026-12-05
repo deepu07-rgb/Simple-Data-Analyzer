@@ -222,3 +222,14 @@ body.dash-printing .dash-filt .tb-btn,body.dash-printing .dash-chip button{displ
 .tc-list{list-style:none;margin:4px 0 8px;padding:0}.tc-list li{margin:3px 0;line-height:1.45}.tc-list li span{display:inline-block;width:1.3em}
 .tc-ok span{color:#86efac}.tc-warn span{color:#fcd34d}.tc-fail span{color:#fca5a5}.tc-info span{color:#93c5fd}
 .terms-about{max-height:42vh;overflow-y:auto;position:relative}
+
+/* Fix old-font text dialog */
+.ff-list{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto}
+.ff-row{display:grid;grid-template-columns:20px minmax(110px,1fr) 1.6fr;gap:10px;align-items:start;padding:7px 10px;border:1px solid var(--border);border-radius:10px;cursor:pointer;background:var(--bg-primary)}
+.ff-row input{margin-top:3px}
+.ff-nm i{font-style:normal;color:var(--text-muted);font-size:11px;margin-left:4px}
+.ff-ex{font-size:12px;line-height:1.5;word-break:break-word}
+.ff-b{color:#b45309;font-family:Consolas,monospace}.ff-a{color:var(--text-primary);font-weight:600}.ff-ar{color:var(--text-muted)}
+.ff-hdr{margin-top:8px}.ff-more{margin-top:10px}.ff-more summary{cursor:pointer;font-size:12px;color:var(--text-secondary)}
+.ff-more .ff-row{margin-top:6px}
+.toast.ff-toast{display:flex;align-items:center;gap:10px}.toast.ff-toast .tb-btn{padding:3px 10px;font-size:12px;flex:none}

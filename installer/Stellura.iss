@@ -59,6 +59,7 @@ Source: "license.txt"; DestDir: "{app}"; DestName: "Terms-of-Use.txt"; Flags: ig
 Name: "{autoprograms}\{#AppName}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"; Flags: runminimized; Comment: "Stellura - data analysis, English and Hindi"
 Name: "{autoprograms}\{#AppName}\Stop {#AppName}"; Filename: "{app}\stop.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"
 Name: "{autoprograms}\{#AppName}\Quick-start card (print)"; Filename: "{app}\Stellura-QuickStart.pdf"
+Name: "{autoprograms}\{#AppName}\Troubleshooting (Hindi + English)"; Filename: "{app}\static\guide\troubleshooting.html"
 Name: "{autoprograms}\{#AppName}\Terms of Use"; Filename: "{app}\Terms-of-Use.txt"
 Name: "{autoprograms}\{#AppName}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"; Flags: runminimized; Tasks: desktopicon
