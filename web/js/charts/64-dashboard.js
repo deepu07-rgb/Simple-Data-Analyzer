@@ -89,7 +89,9 @@
   }
   // ---------------------------------------------------------------- headline numbers
   // a headline tile chosen by the user or the chat: {label, fn: count|sum|avg|median|distinct|pct, col, cond:{col,value}} - always over every row (and the dashboard filters)
-  function fmtTile(v, fn) { return v === null || v === undefined || isNaN(v) ? '–' : (fn === 'avg' || fn === 'median' ? (Math.abs(v) < 1000 ? String(Math.round(v * 100) / 100) : CH.compact(v, hi())) : (fn === 'distinct' ? CH.indian(v) : (CH.compact(v, hi()) || '0'))); }
+  // a headline number keeps two decimals of a crore or lakh (22.02 Cr, not 22 Cr) so it can be checked against the file's own total
+  function tileNum(v) { var a = Math.abs(v), sg = v < 0 ? '−' : ''; if (a >= 1e7) return sg + (a / 1e7).toFixed(2) + (hi() ? ' करोड़' : ' Cr'); if (a >= 1e5) return sg + (a / 1e5).toFixed(2) + (hi() ? ' लाख' : ' L'); return sg + a.toLocaleString('en-IN', { maximumFractionDigits: a < 100 ? 2 : 1 }); }
+  function fmtTile(v, fn) { return v === null || v === undefined || isNaN(v) ? '–' : (fn === 'distinct' ? CH.indian(v) : tileNum(v)); }
   function evalTile(t) {
     var label = t.label;
     if (isBig()) {
@@ -102,6 +104,13 @@
     }
     var idx = rowsFor(null), all = idx.length, rd0 = RD(); if (t.cond) idx = idx.filter(function (i) { return rowOk(rd0[i], { col: t.cond.col, op: 'eq', value: t.cond.value }); });
     var v;
+    if (t.fn === 'ratio' || t.fn === 'growth') {        // profit margin (total over total) and growth between the first and last month, over the rows the filters leave
+      var RG = STL.ratioGrowth; if (!RG) return Promise.resolve({ label: label, value: '–' });
+      var rr = t.fn === 'ratio' ? { kind: 'ratio', num: t.col, den: t.col2, by: null, conds: [] } : { kind: 'growth', y: t.col, t: t.tcol, from: t.from, to: t.to, conds: [] };
+      var fv = RG.compute(rr, idx.map(function (i) { return rd0[i]; }), { cat: [], H: [] });
+      if (t.fn === 'growth' && fv.from && fv.to && fv.from !== fv.to) label = label + ' (' + fv.from + ' → ' + fv.to + ')';
+      return Promise.resolve({ label: label, value: fv.value === undefined || fv.value === null ? '–' : RG.fmtPct(fv.value, t.fn === 'growth') });
+    }
     if (t.fn === 'pct') return Promise.resolve({ label: label, value: all ? (Math.round(idx.length / all * 1000) / 10) + '%' : '–' });
     if (t.fn === 'count') return Promise.resolve({ label: label, value: CH.indian(idx.length) });
     if (t.fn === 'distinct') { var seen = {}; idx.forEach(function (i) { var x = String(rd0[i][t.col] == null ? '' : rd0[i][t.col]).trim(); if (x) seen[x] = 1; }); return Promise.resolve({ label: label, value: CH.indian(Object.keys(seen).length) }); }
