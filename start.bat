@@ -37,6 +37,8 @@ echo  [..] First run: installing packages (needs internet, 1-2 min)...
 "%PYTHON%" -m pip install -r requirements.txt --quiet --no-warn-script-location >nul 2>&1
 if not errorlevel 1 goto :packages_ok
 echo  [ERR] Package install failed. Check internet connection.
+echo        The complete Stellura package already contains these packages in runtime\python\Lib\site-packages.
+echo        If that folder is missing, re-download the complete package, or see Troubleshooting in the guide.
 pause
 exit /b 1
 :packages_ok

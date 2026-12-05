@@ -82,3 +82,6 @@ dist/
 models/
 *.gguf
 installer/Output/
+
+# Windows packages for the portable/installer build (made by tools/prepare_runtime.py, ~300 MB)
+runtime/python/Lib/
