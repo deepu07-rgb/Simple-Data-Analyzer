@@ -7,4 +7,6 @@
 3. **"Non-commercial" scope.** The licence allows personal, education, research, government / public-sector and non-profit use, and forbids selling, renting, bundling, paid hosting and for-profit business use. If you want to allow something more (for example, small shops), edit section 2 and 3 together.
 4. **Third-party notices.** The installer must ship `static/js/THIRD_PARTY_LICENSES.txt` and the font / DuckDB / Python-package licences.
 5. **AI model licence.** Do not bundle a model whose licence forbids free redistribution (see `docs/AI-model-packs.md`).
-6. **Version.** If you change the text, change the version line in `EULA.md`, `TERMS_VERSION` in `app.py` and `VERSION` in `web/js/tasks/51-terms.js`, then run `python3 tools/make_license_txt.py`, so everyone is asked to accept the new text.
+6. **Version.** If you change the text, change the version line in `EULA.md`, `TERMS_VERSION` in `app.py` and `VERSION` in `web/js/tasks/51-terms.js`, and `EULA.hi.md`, then run `python3 tools/make_license_txt.py`, so everyone is asked to accept the new text.
+7. **Hindi text.** `EULA.hi.md` is a full Hindi translation made with an AI assistant. It says the English text prevails in a dispute. Please have a Hindi-speaking colleague (ideally your legal cell) read it once. If you change `EULA.md`, change `EULA.hi.md` the same way.
+8. **Version number.** The About screen shows `APP_VERSION` from `app.py`. Change it there (and `AppVersion` in `installer/Stellura.iss`) when you release a new version.

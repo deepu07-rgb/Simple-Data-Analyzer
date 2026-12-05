@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellura — Quick start / शुरुआत कैसे करें</title>
+<style>
+  @font-face { font-family: 'Noto Sans Devanagari'; src: url('../fonts/NotoSansDevanagari-Regular.ttf'); font-weight: 100 900; }
+  @page { size: A4; margin: 0 }
+  :root { --ink: #1f1b3a; --mute: #5b5675; --line: #ddd8f3; --brand: #5b3fd1; --brand2: #3b2fb0; --teal: #0f8f83; --soft: #f5f3ff }
+  * { box-sizing: border-box }
+  html, body { margin: 0; background: #fff; color: var(--ink); font: 12.5px/1.4 'Inter', 'Segoe UI', 'Noto Sans Devanagari', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  .hi { font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', sans-serif; line-height: 1.55 }
+  .page { width: 210mm; min-height: 297mm; padding: 10mm 14mm 8mm; margin: 0 auto; position: relative; height: 297mm; overflow: hidden }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; border-bottom: 3px solid var(--brand) }
+  header img { width: 62px; height: 62px }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: -.3px; color: var(--brand2) }
+  header .sub { color: var(--mute); font-size: 13px; margin-top: 2px }
+  header .badges { margin-left: auto; text-align: right; font-size: 11px; color: var(--mute) }
+  header .badges b { display: inline-block; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; margin: 1px 0 1px 3px; color: var(--brand2); font-weight: 600 }
+  .steps { display: grid; gap: 7px; margin-top: 10px }
+  .step { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 12px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 12px; background: #fff }
+  .n { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--brand), var(--brand2)); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px }
+  .step h2 { margin: 0 0 2px; font-size: 14px; color: var(--brand2) }
+  .step p { margin: 0; color: #2f2b4a }
+  .step .hi h2 { font-size: 14.5px }
+  kbd, .k { font: 600 11.5px 'Inter', 'Segoe UI', sans-serif; background: var(--soft); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; white-space: nowrap }
+  .say { color: var(--teal); font-weight: 600 }
+  .two { display: grid; grid-template-columns: 1.25fr 1fr; gap: 9px; margin-top: 8px }
+  .box { border: 1px solid var(--line); border-radius: 12px; padding: 7px 11px; background: var(--soft) }
+  .box h3 { margin: 0 0 5px; font-size: 13px; color: var(--brand2) }
+  table { border-collapse: collapse; width: 100% }
+  td { padding: 2.5px 0; vertical-align: top; border-top: 1px dashed var(--line) }
+  tr:first-child td { border-top: 0 }
+  td:first-child { width: 49%; padding-right: 8px }
+  .tips { margin: 0; padding-left: 16px } .tips li { margin: 2px 0 }
+  footer { margin-top: 10px; display: flex; justify-content: space-between; gap: 10px; align-items: flex-end; border-top: 1px solid var(--line); padding-top: 7px; font-size: 11px; color: var(--mute) }
+  footer b { color: var(--ink) }
+  .noprint { text-align: center; padding: 10px; background: #fff7d6; border-bottom: 1px solid #e8d37a; font-size: 13px }
+  .noprint button { font: inherit; padding: 4px 14px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff; cursor: pointer; margin-left: 8px }
+  @media print { .noprint { display: none } .page { margin: 0 } }
+</style>
+</head>
+<body>
+<div class="noprint">Press <b>Print</b> (or Ctrl+P) to print this card on one A4 page. / इस कार्ड को एक A4 पेज पर छापने के लिए Print (Ctrl+P) दबाएँ। <button onclick="window.print()">🖨 Print / छापें</button></div>
+<div class="page">
+  <header>
+    <img src="../brand/logo.svg" alt="">
+    <div>
+      <h1>Stellura <span class="hi" style="font-size:22px">· स्टेल्यूरा</span></h1>
+      <div class="sub">Quick start · <span class="hi">शुरुआत कैसे करें</span></div>
+    </div>
+    <div class="badges"><b>Free · निःशुल्क</b><b>Offline · ऑफ़लाइन</b><br><b>English + हिन्दी</b></div>
+  </header>
+
+  <div class="steps">
+    <div class="step"><div class="n">1</div>
+      <div><h2>Open your file</h2><p>Press <span class="k">Import</span> (or <kbd>Ctrl</kbd>+<kbd>O</kbd>), or drop an Excel / CSV file on the page. Old Hindi fonts (Kruti Dev, DevLys) are read as normal Hindi. Millions of rows? <span class="k">More → Open large file</span>.</p></div>
+      <div class="hi"><h2>अपनी फ़ाइल खोलें</h2><p><span class="k">Import</span> दबाएँ (या <kbd>Ctrl</kbd>+<kbd>O</kbd>), या Excel / CSV फ़ाइल पेज पर छोड़ें। पुराने हिन्दी फ़ॉन्ट (कृतिदेव, DevLys) सामान्य हिन्दी में पढ़े जाते हैं। लाखों पंक्तियाँ? <span class="k">More → Open large file</span>।</p></div></div>
+
+    <div class="step"><div class="n">2</div>
+      <div><h2>Ask in plain words</h2><p>Press <span class="k">💬 Chat</span> and ask in Hindi, English or Hinglish. Every number is calculated from your own rows.</p><p class="say">“total amount by district”</p></div>
+      <div class="hi"><h2>सीधे शब्दों में पूछें</h2><p><span class="k">💬 Chat</span> दबाकर हिन्दी, अंग्रेज़ी या हिंग्लिश में पूछें। हर संख्या आपकी अपनी पंक्तियों से गिनी जाती है।</p><p class="say">“जिले के अनुसार कुल राशि”</p></div></div>
+
+    <div class="step"><div class="n">3</div>
+      <div><h2>Charts and dashboards</h2><p>Say <span class="say">“make a dashboard”</span> for charts and headline numbers. Click a bar to filter everything to it. Then “download the dashboard as PDF” or PowerPoint.</p></div>
+      <div class="hi"><h2>चार्ट और डैशबोर्ड</h2><p><span class="say">“डैशबोर्ड बनाओ”</span> कहें — चार्ट और मुख्य संख्याएँ बन जाएँगी। पट्टी पर क्लिक करने से सब कुछ उसी पर सीमित होता है। फिर डैशबोर्ड को PDF या PowerPoint में डाउनलोड करें।</p></div></div>
+
+    <div class="step"><div class="n">4</div>
+      <div><h2>Everyday office jobs (home-screen cards)</h2><p>Clean a messy file · combine files · find the same person written two ways · pending cases by age · letters from data.</p></div>
+      <div class="hi"><h2>कार्यालय के रोज़ के काम (होम स्क्रीन के कार्ड)</h2><p>बिगड़ी फ़ाइल साफ़ करना · फ़ाइलें जोड़ना · एक ही व्यक्ति के दो तरह से लिखे नाम खोजना · आयु के अनुसार लंबित मामले · डेटा से पत्र।</p></div></div>
+
+    <div class="step"><div class="n">5</div>
+      <div><h2>Save and share</h2><p><span class="k">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) or <span class="k">More → Projects</span> to continue later. <span class="k">Excel</span> and <span class="k">PDF</span> buttons export your table.</p></div>
+      <div class="hi"><h2>सहेजें और साझा करें</h2><p>बाद में जारी रखने के लिए <span class="k">Save</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) या <span class="k">More → Projects</span>। <span class="k">Excel</span> और <span class="k">PDF</span> बटन से तालिका निर्यात करें।</p></div></div>
+  </div>
+
+  <div class="two">
+    <div class="box">
+      <h3>Ask like this · <span class="hi">ऐसे पूछें</span></h3>
+      <table>
+        <tr><td>total amount</td><td class="hi">कुल राशि</td></tr>
+        <tr><td>how many bills are from Jaipur</td><td class="hi">जयपुर के कितने बिल हैं</td></tr>
+        <tr><td>average quantity by item</td><td class="hi">सामान के अनुसार औसत मात्रा</td></tr>
+        <tr><td>make a dashboard with total fare by payment type</td><td class="hi">डैशबोर्ड बनाओ: जिले के अनुसार कुल राशि</td></tr>
+        <tr><td>kul rashi kitni hai <span style="color:var(--mute)">(Hinglish)</span></td><td class="hi">pie chart में दिखाओ</td></tr>
+      </table>
+    </div>
+    <div class="box">
+      <h3>Keys · <span class="hi">शॉर्टकट</span></h3>
+      <table>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Import · <span class="hi">फ़ाइल खोलें</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save · <span class="hi">सहेजें</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo · <span class="hi">पूर्ववत</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search · <span class="hi">खोजें</span></td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>/</kbd></td><td>All shortcuts · <span class="hi">सभी शॉर्टकट</span></td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="box" style="margin-top:8px">
+    <h3>Good to know · <span class="hi">ध्यान रखें</span></h3>
+    <ul class="tips">
+      <li>Your files stay on this computer; nothing is sent anywhere. <span class="hi">आपकी फ़ाइलें इसी कंप्यूटर पर रहती हैं; कुछ बाहर नहीं जाता।</span></li>
+      <li>Check important results before sending them to a higher office; name matches are only <i>possible</i> matches. <span class="hi">महत्वपूर्ण परिणाम उच्च कार्यालय को भेजने से पहले जाँचें; नाम-मिलान केवल <i>संभावित</i> होते हैं।</span></li>
+      <li>Something not working? <span class="k">More → About &amp; Terms → Check my installation</span>. <span class="hi">कुछ नहीं चल रहा? <span class="k">More → About &amp; Terms</span> में “इंस्टॉलेशन जाँच”।</span></li>
+    </ul>
+  </div>
+
+  <footer>
+    <div>Developed by <b>Neeraj Purohit</b> · purohitneeraj87@gmail.com<br><span class="hi">निःशुल्क, केवल गैर-व्यावसायिक उपयोग के लिए · व्यावसायिक उपयोग निषिद्ध</span></div>
+    <div style="text-align:right">Free for non-commercial use · Commercial use is prohibited<br>More → Quick start opens the tour again</div>
+  </footer>
+</div>
+</body>
+</html>

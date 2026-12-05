@@ -191,7 +191,7 @@
       buildFor(p).then(function (out) {
         var el = $('dc' + i); if (!el) return;
         var inst = echarts.init(el, null, { renderer: 'canvas' }); insts.push(inst); inst.setOption(plainOption(out, false));
-        $('dk' + i).textContent = out.caption.slice(0, 2).join(' ');
+        $('dk' + i).textContent = capLines(p, out).slice(0, 2).join(' ');
         if (canCross(p)) inst.on('click', function (e) { toggleFilter(p, e && e.name); });
         if (window.ResizeObserver) new ResizeObserver(function () { try { inst.resize(); } catch (e) {} }).observe(el);
       }).catch(function (e) { var k = $('dk' + i); if (k) k.textContent = e.message; });
@@ -248,6 +248,14 @@
     var g0 = Array.isArray(po.grid) ? po.grid[0] : po.grid, xa = [].concat(po.xAxis || [])[0], hasLegend = po.legend && !Array.isArray(po.legend) && po.legend.show !== false;
     // the room kept under the plot for the zoom slider (not drawn in a picture) goes back to the plot; axis labels are placed inside the grid, so nothing is cut
     if (g0 && !hasLegend && xa && xa.type === 'category' && typeof g0.bottom === 'number' && g0.bottom >= 44) g0.bottom = Math.max(18, g0.bottom - 28);
+    // a picture is shrunk to fit the page, so small axis text (weekday, month, group names) turns tiny: give the category labels a readable size
+    [].concat(po.xAxis || [], po.yAxis || []).forEach(function (ax) {
+      if (!ax || ax.show === false) return;
+      var n = ax.type === 'category' && Array.isArray(ax.data) ? ax.data.length : 99, al = ax.axisLabel = Object.assign({}, ax.axisLabel);
+      var want = ax.type === 'category' ? (n <= 8 ? 15 : n <= 14 ? 13 : 12) : 12;
+      if (!(al.fontSize >= want)) al.fontSize = want;
+      if (ax.type === 'category' && n <= 8 && ax.data.every(function (d) { return String((d && d.value !== undefined) ? d.value : d).length <= 7; })) al.rotate = 0;   // short labels (weekdays) stand upright
+    });
     inst.setOption(po);
     var url = inst.getDataURL({ type: 'png', pixelRatio: zoom, backgroundColor: '#ffffff' }); inst.dispose(); div.remove(); return url;
   }
@@ -273,7 +281,7 @@
     Promise.all([Promise.all(P.map(buildFor)), B.dash.kpi ? kpis() : Promise.resolve([])]).then(function (r) {
       var outs = r[0], hd = headerInfo();
       return post('/api/dashboard/pptx', { title: hd.title, subtitle: hd.subtitle, date: today(), source: docName(), lang: hi() ? 'hi' : 'en', kpis: r[1], findings: findingsOut(), findingsNote: findingsNote(),
-        slides: P.map(function (p, i) { return { title: titleOf(p), caption: outs[i].caption.slice(0, 3), note: p.note || '', rows: rowsText(outs[i]), image: chartPng(outs[i], 1660, 1060, 2.2) }; }) });
+        slides: P.map(function (p, i) { return { title: titleOf(p), caption: capLines(p, outs[i]).slice(0, 3), note: p.note || '', rows: rowsText(outs[i]), image: chartPng(outs[i], 1660, 1060, 2.2) }; }) });
     }).then(function (blob) { U.busy(null); download(blob, STL.dashFileName(headerInfo().title, 'pptx')); toast(T('Presentation downloaded.', 'प्रस्तुति डाउनलोड हुई।'), 'success'); if (STL.logStep) STL.logStep('dashboard', { en: 'Dashboard exported to PowerPoint', hi: 'डैशबोर्ड PowerPoint में निर्यात' }); })
       .catch(function (e) { U.busy(null); toast(e.message, 'error'); });
   }
@@ -322,7 +330,16 @@
     return { W: W, H: H, M: M, pages: pages };
   };
 
-  function pdfCaption(p, out) { return out.caption.join(' ') + (p.note ? '  ✎ ' + p.note : ''); }
+  // The planner writes one "headline" sentence (note) for a chart; the chart engine's first caption line says the same thing in other words.
+  // When the note is the planner's own (not typed by the person) and the two share names / numbers, show it once.
+  var STOPW = /^(total|with|that|this|from|rows|have|the|and|for|largest|highest|lowest|together|make|makes|average|share|group|groups)$/;
+  function sameFact(a, b) {
+    var tk = function (s) { return (String(s).toLowerCase().match(/[\w\u0900-\u097f%.,]{3,}/g) || []).map(function (w) { return w.replace(/[.,]+$/, ''); }).filter(function (w) { return !STOPW.test(w); }); }, ta = tk(a), tb = tk(b), seen = {}, n = 0;
+    ta.forEach(function (w) { if (!seen[w] && tb.indexOf(w) >= 0) { seen[w] = 1; n++; } });
+    return n >= 2;
+  }
+  function capLines(p, out) { var c = out.caption || []; return (p.note && p.noteAuto === p.note && c.length && sameFact(c[0], p.note)) ? c.slice(1) : c; }
+  function pdfCaption(p, out) { return capLines(p, out).join(' ') + (p.note ? '  ✎ ' + p.note : ''); }
   function exportPdf() {
     var P = pins(); if (!P.length) { toast(T('Pin or add a chart first.', 'पहले कोई चार्ट लगाएँ या जोड़ें।'), 'info'); return; }
     U.busy(T('Building the PDF…', 'PDF बन रहा है…'));
@@ -407,6 +424,8 @@
       return isBig() && STL.bigCharts.sample.ds !== BIG.ds ? STL.bigCharts.loadSample().then(go) : Promise.resolve(go());
     },
     canCross: canCross,
+    capLines: capLines,
+    png: chartPng,
     build: buildFor,
     pin: function (i) { return pins()[i]; },
     update: function (i, patch) { var p = pins()[i]; if (!p) return false; Object.keys(patch).forEach(function (k) { p[k] = patch[k]; }); savePins(); again(); return true; },

@@ -1,8 +1,8 @@
-"""Turns EULA.md into installer/license.txt (plain text, UTF-8 with BOM) for the installer's "I accept" page.
+"""Turns EULA.md (English) and EULA.hi.md (Hindi) into installer/license.txt (plain text, UTF-8 with BOM) for the installer's "I accept" page.
    python3 tools/make_license_txt.py"""
 import os, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-md = open(os.path.join(ROOT, 'EULA.md'), encoding='utf-8').read()
+md = open(os.path.join(ROOT, 'EULA.md'), encoding='utf-8').read() + '\n\n---\n\n' + open(os.path.join(ROOT, 'EULA.hi.md'), encoding='utf-8').read()   # English, then the Hindi text
 out = []
 for ln in md.splitlines():
     ln = re.sub(r'\*\*(.+?)\*\*', r'\1', ln); ln = re.sub(r'(?<!\*)\*(?!\*)(.+?)\*', r'\1', ln); ln = ln.replace('`', '')

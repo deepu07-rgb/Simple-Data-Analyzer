@@ -1877,37 +1877,44 @@ function _ddFocusRunNode(nodeId) {
 var _DD_TOUR_STEPS = [
   {
     en: { title: 'Welcome to Stellura!',
-          body: 'Your offline data analysis tool. No internet needed — your data never leaves this device.' },
+          body: 'Free, offline data analysis in English and Hindi. Your files never leave this computer. This one-minute tour shows where to start. You can open it again from More → Quick start.' },
     hi: { title: 'Stellura में आपका स्वागत है!',
-          body: 'आपका ऑफलाइन डेटा विश्लेषण टूल। इंटरनेट की ज़रूरत नहीं — आपका डेटा इस डिवाइस से बाहर नहीं जाता।' },
+          body: 'हिन्दी और अंग्रेज़ी में निःशुल्क, ऑफ़लाइन डेटा-विश्लेषण। आपकी फ़ाइलें इस कंप्यूटर से बाहर नहीं जातीं। यह एक मिनट का परिचय बताता है कि शुरुआत कहाँ से करें। इसे दोबारा देखने के लिए More → Quick start खोलें।' },
     anchor: null, pos: 'center'
   },
   {
-    en: { title: 'Step 1 — Load your data',
-          body: 'Drop a CSV or Excel file anywhere on the screen, or paste data from clipboard. A sample dataset link is on the home screen if you want to try right now.' },
-    hi: { title: 'चरण 1 — डेटा लोड करें',
-          body: 'CSV या Excel फ़ाइल स्क्रीन पर कहीं भी छोड़ें, या क्लिपबोर्ड से पेस्ट करें। अभी आज़माने के लिए होम स्क्रीन पर नमूना डेटासेट लिंक देखें।' },
-    anchor: 'dropZone', pos: 'right'
-  },
-  {
-    en: { title: 'Step 2 — Open Agents view',
-          body: 'Click "Agents" in the top bar. Then drag any bubble from the left drawer onto the canvas to add an analysis step.' },
-    hi: { title: 'चरण 2 — Agents व्यू खोलें',
-          body: 'ऊपर "Agents" बटन दबाएं। फिर बाईं दराज से कोई भी बुलबुला खींचकर कैनवास पर छोड़ें।' },
+    en: { title: 'Step 1 — Open your file',
+          body: 'Press Import, or drop an Excel / CSV file anywhere on the page. Text typed in an old Hindi font (Kruti Dev, DevLys) is read as normal Hindi automatically. For a very big file use More → Open large file.' },
+    hi: { title: 'चरण 1 — अपनी फ़ाइल खोलें',
+          body: 'Import दबाएँ, या Excel / CSV फ़ाइल को पेज पर कहीं भी छोड़ें। पुराने हिन्दी फ़ॉन्ट (कृतिदेव, DevLys) में लिखा पाठ अपने-आप सामान्य हिन्दी में पढ़ा जाता है। बहुत बड़ी फ़ाइल के लिए More → Open large file चुनें।' },
     anchor: null, pos: 'center'
   },
   {
-    en: { title: 'Step 3 — Configure & Connect',
-          body: 'Click a bubble to choose which column to analyse. Drag from the orange dot on one bubble to another to chain them into a pipeline.' },
-    hi: { title: 'चरण 3 — सेट करें और जोड़ें',
-          body: 'बुलबुले पर क्लिक करके कॉलम चुनें। एक बुलबुले के नारंगी बिंदु से दूसरे तक खींचकर पाइपलाइन बनाएं।' },
+    en: { title: 'Step 2 — Ask in plain words',
+          body: 'Press the 💬 Chat button and ask in Hindi, English or Hinglish, for example “जिले के अनुसार कुल राशि” or “total amount by district”. Every number is calculated from your own rows.' },
+    hi: { title: 'चरण 2 — सीधे शब्दों में पूछें',
+          body: '💬 Chat बटन दबाएँ और हिन्दी, अंग्रेज़ी या हिंग्लिश में पूछें, जैसे “जिले के अनुसार कुल राशि” या “total amount by district”। हर संख्या आपकी अपनी पंक्तियों से गिनी जाती है।' },
     anchor: null, pos: 'center'
   },
   {
-    en: { title: 'Step 4 — Run & See Results',
-          body: 'Press ▶ Run Agent. Results appear as cards on the canvas. Drag a card to Sheet or Dashboard. Save your pipeline as a named Agent recipe to reuse it.' },
-    hi: { title: 'चरण 4 — चलाएं और परिणाम देखें',
-          body: '▶ Run Agent दबाएं। परिणाम कैनवास पर कार्ड के रूप में आएंगे। कार्ड को Sheet या Dashboard पर खींचें। पाइपलाइन को Agent रेसिपी के रूप में सेव करें।' },
+    en: { title: 'Step 3 — Charts and dashboards',
+          body: 'Say “make a dashboard” (or “डैशबोर्ड बनाओ”) to get charts and headline numbers. Click a bar to filter every chart to it. Download the dashboard as a PDF or a PowerPoint.' },
+    hi: { title: 'चरण 3 — चार्ट और डैशबोर्ड',
+          body: '“डैशबोर्ड बनाओ” (या “make a dashboard”) कहें — चार्ट और मुख्य संख्याएँ बन जाएँगी। किसी पट्टी पर क्लिक करने से सारे चार्ट उसी पर सीमित हो जाते हैं। डैशबोर्ड को PDF या PowerPoint में डाउनलोड करें।' },
+    anchor: null, pos: 'center'
+  },
+  {
+    en: { title: 'Step 4 — Common office jobs',
+          body: 'The cards on the home screen help with everyday jobs: clean a messy file, combine files, find the same person written two ways, pending cases by age, and letters written from your data.' },
+    hi: { title: 'चरण 4 — कार्यालय के आम काम',
+          body: 'होम स्क्रीन के कार्ड रोज़ के कामों में मदद करते हैं: बिगड़ी फ़ाइल साफ़ करना, फ़ाइलें जोड़ना, एक ही व्यक्ति के दो तरह से लिखे नाम खोजना, आयु के अनुसार लंबित मामले, और डेटा से पत्र बनाना।' },
+    anchor: null, pos: 'center'
+  },
+  {
+    en: { title: 'Step 5 — Save, and about this app',
+          body: 'Save your work as a project (More → Projects) and open it later. More → About & Terms shows the version, the licence (free for non-commercial use) and how to reach the developer, Neeraj Purohit.' },
+    hi: { title: 'चरण 5 — सहेजें, और इस ऐप के बारे में',
+          body: 'अपना काम प्रोजेक्ट के रूप में सहेजें (More → Projects) और बाद में खोलें। More → About & Terms में संस्करण, लाइसेंस (गैर-व्यावसायिक उपयोग के लिए निःशुल्क) और डेवलपर नीरज पुरोहित से संपर्क की जानकारी है।' },
     anchor: null, pos: 'center'
   }
 ];
@@ -1916,8 +1923,11 @@ var _ddTourStepIdx = 0;
 
 function _ddInitTour() {
   try { if (localStorage.getItem('sda_first_run') === 'done') return; } catch(e) {}
+  if (window.TERMS && (!navigator.webdriver || window.__stelluraForceTerms) && !TERMS.accepted()) return;   // the Terms screen comes first; it starts the tour when accepted
   setTimeout(_ddShowTour, 900);
 }
+// the tour can be opened again at any time (More → Quick start)
+function _ddReopenTour() { _ddShowTour(); }
 
 function _ddShowTour() {
   var ovl = document.getElementById('dd-tour-overlay');
@@ -1950,6 +1960,7 @@ function _ddRenderTourStep(idx) {
            + '<div class="dd-tour-title" id="dd-tour-title">' + _ddEscHtml(t.title) + '</div>'
            + '<div class="dd-tour-body">' + _ddEscHtml(t.body) + '</div>'
            + '<div class="dd-tour-btns">'
+           +   '<button class="dd-tour-skip" onclick="_ddTourLang()" type="button" title="Language / भाषा">' + (lang === 'hi' ? 'English' : 'हिन्दी') + '</button>'
            +   '<button class="dd-tour-skip" onclick="_ddSkipTour()" type="button">' + skipLabel + '</button>'
            +   '<button class="dd-tour-next" onclick="_ddTourNext()" type="button">' + nextLabel + '</button>'
            + '</div>';
@@ -1981,6 +1992,12 @@ function _ddRenderTourStep(idx) {
     card.style.left      = '50%';
     card.style.transform = 'translate(-50%, -50%)';
   }
+}
+
+function _ddTourLang() {   // switch the tour (and the whole screen) between English and हिन्दी
+  var hi = (typeof uiLanguage !== 'undefined') ? uiLanguage === 'hi' : false, to = hi ? 'en' : 'hi';
+  try { if (typeof setUiLanguage === 'function') setUiLanguage(to); var sel = document.getElementById('uiLanguageSelect'); if (sel) sel.value = to; } catch(e) {}
+  _ddRenderTourStep(_ddTourStepIdx);
 }
 
 function _ddTourNext() {

@@ -83,6 +83,13 @@ print(json.dumps(out,ensure_ascii=False))`, pptx));
   ok(info.pics.slice(1).every(n => n === 1) && info.txt.every(t => t.length > 40), 'Every chart slide has its picture and its reading');
   ok(info.txt.some(t => t.includes('सांगानेर पर विशेष ध्यान')) && info.notes.every(n => n.length > 10), 'The note is on its slide and the speaker notes carry the reading');
 
+  // ---- the same fact is not said twice (the planner's note and the chart's first caption line)
+  const cl = await ev(() => { const C = STL.dashboard.capLines, cap = ['Credit card is the largest: 2,345 (62% of the total 3,780).', 'Smaller groups are combined as "Others".'], note = 'Credit card leads with 62% of the total Fare; the top 3 together make 95%.';
+    return [C({ note, noteAuto: note }, { caption: cap }), C({ note, noteAuto: 'something else' }, { caption: cap }), C({ note: 'Check Jaipur', noteAuto: 'Check Jaipur' }, { caption: cap }), C({}, { caption: cap })]; });
+  ok(cl[0].length === 1 && /Others/.test(cl[0][0]), 'planner note + same-fact caption: the repeated caption line is dropped, the rest stays', cl[0]);
+  ok(cl[1].length === 2 && cl[3].length === 2, 'a note the person typed (or no note) never removes a caption line', cl);
+  ok(cl[2].length === 2, 'a note about something else keeps both caption lines', cl[2]);
+
   // ---- PDF
   const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), ev(() => document.getElementById('dbPdf').click())]);
   const pdf = path.join(tmp, 'd.pdf'); await dl2.saveAs(pdf);

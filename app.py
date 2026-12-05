@@ -47,6 +47,7 @@ except ImportError:
 # App Configuration
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
+APP_VERSION = "2.3.0"
 TERMS_VERSION = "1.1"  # bump with EULA.md; people are asked to accept again
 STATIC_FONTS_DIR = BASE_DIR / "static" / "fonts"
 DIST_DIR = BASE_DIR / "dist"
@@ -2620,10 +2621,18 @@ def generate_report():
 
 @app.route("/api/terms")
 def terms_text():
-    """The Terms of Use / EULA text (single source of truth: EULA.md), shown in the app."""
-    f = BASE_DIR / "EULA.md"
+    """The Terms of Use / EULA text shown in the app (EULA.md in English, EULA.hi.md in Hindi) and the version numbers for the About screen."""
+    lang = "hi" if request.args.get("lang") == "hi" else "en"
+    f = BASE_DIR / ("EULA.hi.md" if lang == "hi" else "EULA.md")
     text = f.read_text(encoding="utf-8") if f.exists() else ""
-    return jsonify({"text": text, "version": TERMS_VERSION})
+    return jsonify({"text": text, "lang": lang, "version": TERMS_VERSION, "app_version": APP_VERSION})
+
+
+@app.route("/api/selfcheck")
+def selfcheck_route():
+    """'Check my installation' (About screen): are the files, parts and folders the app needs there? Looks only at this computer."""
+    import selfcheck
+    return jsonify(selfcheck.run_checks(BASE_DIR, APP_VERSION))
 
 
 @app.route("/favicon.ico")
@@ -2638,7 +2647,7 @@ def health_check():
     return jsonify({
         "status": "ok",
         "server": "Stellura — Data Vision Studio v2.3",
-        "version": "2.3.0",
+        "version": APP_VERSION,
         "port": PORT,
         "timestamp": datetime.now().isoformat(),
         "features": ["excel_export", "pdf_export", "dashboard_html_export", "async_export", "hindi_support", "watermarks", "cell_formatting"]
