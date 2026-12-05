@@ -39,6 +39,17 @@
     return measures(ctx).filter(function (c) { return pos(c, qw) < 99; }).filter(function (c) { return !seen[c.i] && (seen[c.i] = 1); }).sort(function (a, b) { return pos(a, qw) - pos(b, qw); });
   }
 
+  // months named in a sentence (“in October”, “from 2025-01 to 2025-12”), for the other chat skills too
+  function monthsIn(text) {
+    var low = String(text || '').toLowerCase(), picks = [];
+    Object.keys(MONTHS).forEach(function (k) { var re = new RegExp(/[a-z]/.test(k) ? '\\b' + k + '\\b' : k, 'i'), m = re.exec(low); if (m) picks.push({ at: m.index, m: MONTHS[k] }); });
+    picks.sort(function (a, b) { return a.at - b.at; });
+    var months = picks.filter(function (p, i) { return picks.findIndex(function (z) { return z.m === p.m; }) === i; }).map(function (p) { return p.m; });
+    var iso = (low.match(/\b((?:19|20)\d\d)[\/\-.](\d{1,2})\b/g) || []).map(function (s) { var m = /(\d{4})[\/\-.](\d{1,2})/.exec(s); return m[1] + '-' + ('0' + m[2]).slice(-2); });
+    return { months: months, iso: iso };
+  }
+  RG.util = { prepare: prepare, columnsNamed: columnsNamed, pos: pos, measures: measures, dateCols: dateCols, plain: plain, nameIs: nameIs, monthsIn: monthsIn, SALEW: SALEW, PROFITW: PROFITW, MONTHS: MONTHS };
+
   RG.read = function (q, ctx) {
     if (!ctx || !ctx.cat || ctx.big || !ctx.R || !ctx.R.length) return null;
     var raw = String(q || ''), text = prepare(raw, ctx), isMargin = MARGIN.test(raw), isPct = PCT_OF.test(raw) || PCT_OF.test(text), isGrowth = GROWTH.test(raw) || GROWTH.test(text);

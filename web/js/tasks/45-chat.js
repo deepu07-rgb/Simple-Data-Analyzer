@@ -293,6 +293,7 @@
     var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;
     C.lastOut = null;   // a new question: “add this to the dashboard” must pin THIS answer's chart, never an older one (a forecast or a key-driver answer is not a chart)           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
     // “profit margin”, “profit as a percentage of sales”, “sales growth from January to December”: a ratio or a change between periods, never a plain total
+    var ia = !pre && STL.insight ? STL.insight.read(q, ctx) : null; if (ia) return STL.insight.answer(q, ctx, ia, title0);          // analyst skills: first look, why, compare, direction, rank
     var rg = !pre && STL.ratioGrowth ? STL.ratioGrowth.read(q, ctx) : null; if (rg) return STL.ratioGrowth.answer(q, ctx, rg, title0);
     var plan = !pre && STL.agent ? STL.agent.read(q, ctx) : null;
     // "average days between applied on and sanctioned on by district" is a question (the agent would add a column and stop there)
