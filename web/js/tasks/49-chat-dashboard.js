@@ -146,8 +146,19 @@
   }
 
   // “डैशबोर्ड बनाओ” (typed in Unicode, or with a Kruti Dev / DevLys keyboard and read as Unicode) starts the automatic dashboard, like “make a dashboard”
+  // The words around the dashboard word that carry no chart detail (Hindi has no \b, so the edges are trimmed word by word).
+  var HI_EDGE = /^(?:जिसमें|जिसमे|में|के\s+साथ|के\s+लिए|लिए|का|की|के|से|पर|को|एक|नया|नई|पूरा|पूरी|कृपया|ज़रा|अब|मुझे|हमें|मेरे|इस|फ़ाइल|फाइल|डेटा|चार्ट|ग्राफ़)(?=\s|$)\s*/;
+  var HI_END = /\s*(?:^|\s)(?:हो|हों|चाहिए|चाहिये|दिखे|दिखाए|दिखाएँ|दिखाओ|दिखाइए|रहे|रहें|का|की|के|में|से|पर|को|लिए)$/;
+  function hindiDetail(s) {
+    var d = s.replace(/डै?श\s?बोर्ड|डेश\s?बोर्ड/g, ' ').replace(/बना(?:ओ|इए|इये|एं|एँ|ना|दो|दीजिए|दीजिये|कर)|तैयार\s*(?:करो|करें|कीजिए|कीजिये|कर\s*दो)|तैयार\s*कर/g, ' ').replace(/[:\-–—।.!?]+/g, ' ').replace(/\s+/g, ' ').trim(), before;
+    do { before = d; d = d.replace(HI_EDGE, '').replace(HI_END, '').trim(); } while (d !== before && d);
+    return d;
+  }
+  // “डैशबोर्ड बनाओ” starts the automatic dashboard; with details (“डैशबोर्ड बनाओ: जिले के अनुसार कुल बिल राशि, ग्राहक प्रकार के अनुसार बिलों की संख्या”) the details are kept, so it builds those charts (or plans for that topic)
   function hindiMake(s) {
-    return /डै?श\s?बोर्ड|डेश\s?बोर्ड/.test(s) && /बना(?:ओ|इए|इये|एं|एँ|ना|दो|दीजिए|दीजिये|कर)|तैयार\s*(?:करो|करें|कीजिए|कीजिये|कर\s*दो)|तैयार\s*कर/.test(s) && !/हटा|मिटा|साफ़?|खाली/.test(s) ? 'make a dashboard' : s;
+    if (!(/डै?श\s?बोर्ड|डेश\s?बोर्ड/.test(s) && /बना(?:ओ|इए|इये|एं|एँ|ना|दो|दीजिए|दीजिये|कर)|तैयार\s*(?:करो|करें|कीजिए|कीजिये|कर\s*दो)|तैयार\s*कर/.test(s)) || /हटा|मिटा|साफ़?|खाली/.test(s)) return s;
+    var d = hindiDetail(s);
+    return d.length >= 3 ? 'make a dashboard with ' + d : 'make a dashboard';
   }
   C.dashCommand = function (q, ctx) {
     var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
@@ -211,12 +222,19 @@
       var tail = (/\b(?:dash\s?board|board)\b\s*(?:with|of|showing|containing|that shows|which shows|for|on|about|:|-)?\s*(.*)$/i.exec(s) || [])[1] || '';
       var pre = (/\b(?:make|build|create|prepare|design|generate|draw)\s+(?:me\s+|us\s+)?(?:a|an|the)?\s*(.*?)\s*\b(?:dash\s?board|board)\b/i.exec(s) || [])[1] || '';
       tail = tail.replace(/^(with|of|showing|containing|that shows|which shows|for|on|about|:|-)\s+/i, '').trim();
-      var chartish = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare)\b|\b(total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top)\b/i;
+      var chartish = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare)\b|\b(total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top)\b|के अनुसार|अनुसार|कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम|प्रवृत्ति|रुझान|हिस्सा|वितरण/i;
       var listy = tail && chartish.test(tail);
       var focus = (listy ? '' : tail) || pre; focus = focus.replace(/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now|new|full|complete|whole)\b[\s,]*/i, '').trim();
-      var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
+      var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+|\s+तथा\s+|\s+और\s+(?=(?:कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम)(?:\s|$))/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
       // “… by payment type and weekday, average fare by rate code”: a piece that is not a chart of its own (no “by / per / total / trips…”) belongs to the one before it
-      var own = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b/i;
+      var own = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b|के अनुसार|अनुसार|कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम|प्रवृत्ति|रुझान|हिस्सा|वितरण|पाई|बार|लाइन/i;
+      // Hindi: “जिले के अनुसार कुल राशि और औसत मात्रा” — the second chart has no “के अनुसार” of its own, so it takes the group of the one before
+      var hiGroup = '';
+      qs = qs.map(function (x) {
+        var g = /^(.+?)\s+के अनुसार\s+\S/.exec(x);
+        if (g) { hiGroup = g[1]; return x; }
+        return hiGroup && /^(?:कुल|औसत|मध्यिका|संख्या|सर्वाधिक|न्यूनतम)\s/.test(x) && !/अनुसार/.test(x) ? x + ' ' + hiGroup + ' के अनुसार' : x;
+      });
       qs = qs.reduce(function (acc, x) { if (acc.length && !own.test(x)) acc[acc.length - 1] += ' and ' + x; else acc.push(x); return acc; }, []);
       if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');

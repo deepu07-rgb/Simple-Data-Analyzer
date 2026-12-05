@@ -18,3 +18,10 @@ test('round trip on real crop, state and office words', () => {
 test('English text is left alone', () => {
   assert.strictEqual(L.fromUnicode('Rate (Rs.), 12/03'), 'Rate (Rs.), 12/03');
 });
+
+// DevLys 010 files hold the same character codes as Kruti Dev 010 for typed text, so the same table reads both.
+// These are everyday words as they are typed on a DevLys / Kruti Dev keyboard; the file never says which of the two fonts it is.
+test('everyday words typed with a DevLys / Kruti Dev keyboard are read as Unicode Hindi', () => {
+  const typed = { 'jktLFkku': 'राजस्थान', 't;iqj': 'जयपुर', 'ljdkj': 'सरकार', "dqy jkf'k": 'कुल राशि', 'ftyk': 'जिला', 'oxZ': 'वर्ग', 'dk;kZy;': 'कार्यालय', 'ifjek.k': 'परिमाण' };
+  Object.keys(typed).forEach(k => assert.strictEqual(L.toUnicode(k), typed[k], k));
+});

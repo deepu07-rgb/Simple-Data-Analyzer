@@ -51,12 +51,14 @@ Name: "desktopicon"; Description: "Create a &desktop icon / डेस्कट�
 Source: "..\*"; DestDir: "{app}"; Excludes: ".git\*,.github\*,node_modules\*,tests\*,docs\*,installer\*,branding\*,tools\*,__pycache__\*,*.pyc,*.log,runtime\stellura.pid"; Flags: recursesubdirs createallsubdirs ignoreversion
 ; the licence and the author's contact travel with the program
 Source: "..\EULA.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\Stellura-QuickStart.pdf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "license.txt"; DestDir: "{app}"; DestName: "Terms-of-Use.txt"; Flags: ignoreversion
 
 [Icons]
 ; start.bat opens a console window; start it minimised so only the browser is seen
 Name: "{autoprograms}\{#AppName}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"; Flags: runminimized; Comment: "Stellura - data analysis, English and Hindi"
 Name: "{autoprograms}\{#AppName}\Stop {#AppName}"; Filename: "{app}\stop.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"
+Name: "{autoprograms}\{#AppName}\Quick-start card (print)"; Filename: "{app}\Stellura-QuickStart.pdf"
 Name: "{autoprograms}\{#AppName}\Terms of Use"; Filename: "{app}\Terms-of-Use.txt"
 Name: "{autoprograms}\{#AppName}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\start.bat"; WorkingDir: "{app}"; IconFilename: "{app}\static\brand\stellura.ico"; Flags: runminimized; Tasks: desktopicon
