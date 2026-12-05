@@ -72,7 +72,7 @@ const sum = (rs, k) => rs.reduce((a, r) => a + r[k], 0), ind = n => Math.round(n
   const k = await ev(() => [...document.querySelectorAll('.dash-kpi')].map(e => e.innerText.replace(/\s+/g, ' ')).join(' | ')), kd = await ev(() => document.querySelector('.dash-kpis, #dashKpis') ? document.querySelector('.dash-kpis, #dashKpis').innerText.replace(/\s+/g, ' ') : '');
   const kt = k || kd;
   ok(/कुल मात्रा/.test(kt) && /कुल बिक्री/.test(kt) && /औसत भुगतान दिन/.test(kt), 'headline numbers carry Hindi names for Hindi columns', kt);
-  ok(/कुल लाभ/.test(kt) && (kt.match(/औसत भुगतान दिन/g) || []).length === 2, 'Hinglish “kul munafa ko headline mein jodo” and Hindi “… मुख्य संख्या में जोड़ो” each add a tile (sum / average)', kt);
+  ok(/कुल लाभ(?! मार्जिन)/.test(kt) && (kt.match(/औसत भुगतान दिन/g) || []).length === 2, 'Hinglish “kul munafa ko headline mein jodo” and Hindi “… मुख्य संख्या में जोड़ो” each add a tile (sum / average)', kt);
   ok(!/Rows|पंक्तियाँ/.test(kt), 'the Rows headline number was removed', kt);
   ok(kt.indexOf(f2(margin) + '%') >= 0, 'the margin headline number is ' + f2(margin) + '%', kt);
   ok(kt.indexOf((g >= 0 ? '+' : '−') + f2(g) + '%') >= 0 && /2025-01 → 2025-12/.test(kt), 'the growth headline number is ' + g.toFixed(2) + '% and names its two months', kt);

@@ -169,7 +169,7 @@
     return d.length >= 3 ? 'make a dashboard with ' + d : 'make a dashboard';
   }
   C.dashCommand = function (q, ctx) {
-    var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || /\b(?:add|put|include|insert|create|remove|delete|drop|hide|jodo|jod\s+do|dalo|daalo|rakho|hatao)\b[^.]*\b(?:headline|kpi)\b|(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)[^.]*(?:जोड़|डालो|रखो|हटाओ|हटा\s*दो)|(?:जोड़|डालो|रखो|हटाओ)[^.]*(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)/i.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
+    var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || /\b(?:add|put|include|insert|create|remove|delete|drop|hide|jodo|jod\s+do|dalo|daalo|rakho|hatao)\b[^.]*\b(?:headline|kpi)\b|(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)[^.]*(?:जोड़|डालो|रखो|हटाओ|हटा\s*दो|\b(?:jodo|jod\s+do|dalo|daalo|rakho|hatao|hata\s+do)\b)|(?:जोड़|डालो|रखो|हटाओ)[^.]*(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)/i.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
     var pinThis = /^\s*(pin|keep|save)\s+(this|it|that)(\s+(chart|graph))?\s*[.!]?\s*$/i.test(s) || /^\s*(add|put|include)\s+(this|it|that)(\s+(chart|graph))?\s+(to|on|in)\s+(the\s+)?(my\s+)?(dashboard|board)\s*[.!]?\s*$/i.test(s) || /^\s*(dashboard|board)\s+(this|it)\s*$/i.test(s);
     if (!on && !pinThis) return null;
     if (pinThis) { pinNow(nice(C.last && C.last.q ? C.last.q : 'Chart')); return Promise.resolve(); }
