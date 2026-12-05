@@ -78,8 +78,23 @@
   CH.indian = indian; CH.compact = compact;
   function pctText(x) { return (Math.abs(x) >= 10 ? Math.round(x) : Math.round(x * 10) / 10) + '%'; }
 
-  function isDateVal(v) { var P = STL.pend; return P && P.parseDate && P.parseDate(v, false) !== null; }
-  function dateMs(v) { var P = STL.pend; return P && P.parseDate ? P.parseDate(v, false) : null; }
+  // A month on its own ("2025/01", "2025-01", "01/2025", "Jan 2025", "जनवरी 2025") is the first day of that month, so a file kept month by month
+  // gets a trend line and months in calendar order instead of being treated as a list of unrelated words.
+  var MON_EN = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12, january: 1, february: 2, march: 3, april: 4, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+  var MON_HI = { 'जनवरी': 1, 'फरवरी': 2, 'फ़रवरी': 2, 'मार्च': 3, 'अप्रैल': 4, 'अप्रेल': 4, 'मई': 5, 'जून': 6, 'जुलाई': 7, 'अगस्त': 8, 'सितंबर': 9, 'सितम्बर': 9, 'अक्टूबर': 10, 'अक्तूबर': 10, 'नवंबर': 11, 'नवम्बर': 11, 'दिसंबर': 12, 'दिसम्बर': 12 };
+  function monthOnlyMs(v) {
+    var t = s(v).replace(/[०-९]/g, function (c) { return String(c.charCodeAt(0) - 0x0966); }).trim(), m = null, y = 0, mo = 0, w;
+    if (!t || t.length > 24) return null;
+    if ((m = /^((?:19|20|21)\d\d)\s*[\/\-.]\s*(\d{1,2})$/.exec(t))) { y = +m[1]; mo = +m[2]; }
+    else if ((m = /^(\d{1,2})\s*[\/\-.]\s*((?:19|20|21)\d\d)$/.exec(t))) { mo = +m[1]; y = +m[2]; }
+    else if ((m = /^([A-Za-z\u0900-\u097F]+)[\s,.\-\/']*((?:19|20|21)?\d\d)$/.exec(t))) { w = m[1].toLowerCase(); mo = MON_EN[w] || MON_HI[m[1]] || 0; y = +m[2]; if (y < 100) y += 2000; }
+    else if ((m = /^((?:19|20|21)\d\d)[\s,.\-\/]*([A-Za-z\u0900-\u097F]+)$/.exec(t))) { w = m[2].toLowerCase(); mo = MON_EN[w] || MON_HI[m[2]] || 0; y = +m[1]; }
+    if (!mo || mo < 1 || mo > 12 || y < 1950 || y > 2200) return null;
+    return Date.UTC(y, mo - 1, 1);
+  }
+  function dateMs(v) { var P = STL.pend, ms = P && P.parseDate ? P.parseDate(v, false) : null; return ms !== null ? ms : monthOnlyMs(v); }
+  function isDateVal(v) { return dateMs(v) !== null; }
+  CH.dateMs = dateMs;
 
   // ------------------------------------------------------------ column facts
   var NAME_ID = /(^|[\s._\-/])(id|uid|guid|sr|sl|no|number|क्रम|क्रमांक|नंबर|आईडी)([\s._\-/]|$)/i, NAME_CODE = /(^|[\s._\-/])(code|pin|pincode|zip|phone|mobile|contact|aadhaar|aadhar|कोड|फोन|मोबाइल)([\s._\-/]|$)/i,

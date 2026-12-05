@@ -161,7 +161,7 @@
       }
     }
     var P = STL.pend, dates = [];
-    if (!isNum && P && P.parseDate) { for (var q = 0; q < vals.length && q < 20000; q++) { var ms = P.parseDate(rawData[vals[q]][ci], false); if (ms !== null) dates.push([ms, vals[q]]); } }
+    if (!isNum && P && P.parseDate) { for (var q = 0; q < vals.length && q < 20000; q++) { var ms = STL.charts && STL.charts.dateMs ? STL.charts.dateMs(rawData[vals[q]][ci]) : P.parseDate(rawData[vals[q]][ci], false); if (ms !== null) dates.push([ms, vals[q]]); } }
     var isDate = !isNum && dates.length > 0 && dates.length / Math.min(vals.length, 20000) >= 0.8;
     var kind = isNum ? T('Number', 'संख्या') : isDate ? T('Date', 'तारीख') : T('Text', 'पाठ');
     var html = '<div class="tv-pop-h"><b>' + esc(name) + '</b><span class="tv-kind">' + kind + '</span><button class="tv-x" id="tvPopX" aria-label="close">×</button></div>';

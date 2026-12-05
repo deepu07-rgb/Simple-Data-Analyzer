@@ -19,10 +19,10 @@
   function stem(w) { return w.replace(/(ies)$/, 'y').replace(/(es|s)$/, ''); }
   // columns whose name the text talks about ("tips" -> tip_amount, "payment" -> payment_type), best match first
   P.findCols = function (ctx, text, only) {
-    var tk = tokens(text).map(stem), out = [];
+    var raw = tokens(text), tk = raw.map(stem), out = [];
     ctx.cat.forEach(function (c) {
       if (only && !only(c)) return; var ws = norm(c.name).split(' ').filter(function (w) { return w.length >= 3; }).map(stem), hit = 0;
-      ws.forEach(function (w) { if (tk.some(function (t) { return t === w || (t.length >= 4 && w.length >= 4 && (t.indexOf(w) === 0 || w.indexOf(t) === 0)); })) hit++; });
+      ws.forEach(function (w) { if (tk.some(function (t) { return t === w || (t.length >= 4 && w.length >= 4 && (t.indexOf(w) === 0 || w.indexOf(t) === 0)) ; })) hit++; else if (STL.ask && STL.ask.sameWord && raw.some(function (r) { return STL.ask.sameWord(r, w); })) hit++; });
       if (hit) out.push({ c: c, score: hit / Math.max(1, ws.length) + hit * 0.01 });
     });
     return out.sort(function (a, b) { return b.score - a.score; }).map(function (x) { return x.c; });

@@ -90,5 +90,6 @@
 @file js/tasks/50-dash-planner.js
 @file js/tasks/51-terms.js
 @file js/tasks/52-fix-oldfont.js
+@file js/tasks/54-ratio-growth.js
 @file js/tasks/49-chat-dashboard.js
 @file html/90-tail.html

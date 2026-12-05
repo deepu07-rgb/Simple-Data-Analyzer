@@ -221,7 +221,7 @@
     // 3. word order: Hindi puts the verb last and "which" late; the parser reads words, not order, so only tidy obvious pairs
     q = q.replace(/\bby (\S+) (highest|lowest)\b/, '$2 by $1');
     // words in English letters that are neither a word of the file nor one the parser knows: said, not silently dropped (gehu in a file that has no such word)
-    var left = hasDeva ? (q.match(/[a-z]{4,}/g) || []).filter(function (w) { return !lat[w] && !KEEPW[w] && !/^(highest|lowest|average|median|total|count|rows|percentage|ratio|trend|where|which|year|month|only|chart|each|every|different|many|monthly|forecast|clusters|findings|unusual|values|sentiment|comments|over|years|duplicate|empty)$/.test(w); }) : [];
+    var left = hasDeva ? (q.match(/[a-z]{4,}/g) || []).filter(function (w) { return !lat[w] && !KEEPW[w] && !(STL.ask && STL.ask.knownWord && STL.ask.knownWord(w)) && !/^(highest|lowest|average|median|total|count|rows|percentage|ratio|trend|where|which|year|month|only|chart|each|every|different|many|monthly|forecast|clusters|findings|unusual|values|sentiment|comments|over|years|duplicate|empty)$/.test(w); }) : [];
     return { q: q, subs: subs, left: left, changed: q !== q0.trim().toLowerCase() };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

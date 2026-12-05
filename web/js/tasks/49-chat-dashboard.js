@@ -98,13 +98,21 @@
   }
   // ---- headline tiles by sentence
   function addTile(ctx, s) {
-    var P = STL.dashPlan, fn = /\b(distinct|unique|different)\b/i.test(s) ? 'distinct' : /\b(share|percent|percentage|proportion|%)\b/i.test(s) ? 'pct' : /\bmedian\b/i.test(s) ? 'median' : /\b(average|avg|mean)\b/i.test(s) ? 'avg' : /\b(total|sum)\b/i.test(s) ? 'sum' : /\b(how many|number of|count|rows)\b/i.test(s) ? 'count' : null;
+    try { if (/[a-z]/i.test(s) && STL.hindi && STL.hindi.hinglish && ctx.cat) { var hg = STL.hindi.hinglish(s, ctx.H, ctx.cat); if (hg && hg.q) s = hg.q; } } catch (e) { /* the sentence is used as typed */ }   // “kul bikri ko headline mein jodo”: the file's own Hindi words
+    var P = STL.dashPlan, fn = /\b(distinct|unique|different)\b/i.test(s) ? 'distinct' : /\b(share|percent|percentage|proportion|%)\b/i.test(s) ? 'pct' : /\bmedian\b|माध्यिका/i.test(s) ? 'median' : /\b(average|avg|mean|ausat)\b|औसत/i.test(s) ? 'avg' : /\b(total|sum|kul)\b|कुल|योग/i.test(s) ? 'sum' : /\b(how many|number of|count|rows)\b/i.test(s) ? 'count' : null;
+    var rgq = STL.ratioGrowth ? STL.ratioGrowth.read(s, ctx) : null;                  // “profit margin”, “sales growth from January to December” are headline numbers of their own
+    if (rgq && !rgq.by) {
+      var rt = rgq.kind === 'ratio' ? { fn: 'ratio', col: rgq.num, col2: rgq.den, label: (rgq.margin ? (/[ऀ-ॿ]/.test(ctx.H[rgq.num]) ? 'कुल लाभ मार्जिन' : 'Overall profit margin') : ctx.H[rgq.num] + T(' as % of ', ' का % ') + ctx.H[rgq.den]) } : { fn: 'growth', col: rgq.y, tcol: rgq.t, from: rgq.from, to: rgq.to, label: /[ऀ-ॿ]/.test(ctx.H[rgq.y]) ? ctx.H[rgq.y] + ' में वृद्धि' : 'Growth in ' + ctx.H[rgq.y] };
+      if (rgq.conds && rgq.conds[0]) { rt.cond = { col: rgq.conds[0].col, value: rgq.conds[0].value }; rt.label += ' (' + rgq.conds[0].value + ')'; }
+      var cur0 = D().tiles(); if (!cur0.length) D().setTiles([{ fn: 'count', label: T('Rows', 'पंक्तियाँ') }]);
+      D().addTile(rt); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Added the headline number “' + rt.label + '”.', 'मुख्य संख्या “' + rt.label + '” जुड़ी।')) + '</div>', openBtn()); return Promise.resolve();
+    }
     var vals = P.findValues(ctx, s), meas = P.findCols(ctx, s, function (c) { return c.measure; })[0], any = P.findCols(ctx, s, function (c) { return !c.measure && c.p && !c.p.date; })[0];
     var t = null, tx = T;
     if (fn === 'pct' && vals[0]) t = { fn: 'pct', cond: { col: vals[0].col, value: vals[0].value }, label: vals[0].value + T(' — share of rows', ' — पंक्तियों का हिस्सा') };
     else if (fn === 'count' || (!fn && !meas && vals[0])) t = vals[0] ? { fn: 'count', cond: { col: vals[0].col, value: vals[0].value }, label: T('Rows: ', 'पंक्तियाँ: ') + vals[0].value } : { fn: 'count', label: T('Rows', 'पंक्तियाँ') };
     else if (fn === 'distinct' && (any || meas)) { var dc = (any || meas); t = { fn: 'distinct', col: dc.i, label: T('Different ', 'अलग ') + dc.name }; }
-    else if (meas) { var f2 = fn || (meas.p && STL.charts.fnFor(meas.p) === 'avg' ? 'avg' : 'sum'); t = { fn: f2, col: meas.i, label: (f2 === 'avg' ? T('Average ', 'औसत ') : f2 === 'median' ? T('Median ', 'माध्यिका ') : T('Total ', 'कुल ')) + meas.name }; if (vals[0]) { t.cond = { col: vals[0].col, value: vals[0].value }; t.label += ' (' + vals[0].value + ')'; } }
+    else if (meas) { var f2 = fn || (meas.p && STL.charts.fnFor(meas.p) === 'avg' ? 'avg' : 'sum'); t = { fn: f2, col: meas.i, label: (/[ऀ-ॿ]/.test(meas.name) ? (f2 === 'avg' ? 'औसत ' : f2 === 'median' ? 'माध्यिका ' : 'कुल ') : (f2 === 'avg' ? 'Average ' : f2 === 'median' ? 'Median ' : 'Total ')) + meas.name }; if (vals[0]) { t.cond = { col: vals[0].col, value: vals[0].value }; t.label += ' (' + vals[0].value + ')'; } }
     if (!t) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('I could not tell which number you want as a headline. Try: “add average tip amount as a headline number”, “add the share of Cash as a headline number”, “add the number of rows as a headline”.', 'मैं समझ नहीं पाया कौन-सी संख्या चाहिए। जैसे: “add average tip amount as a headline number”, “add the share of Cash as a headline number”।')) + '</div>'); return Promise.resolve(); }
     var cur = D().tiles(); if (!cur.length) { cur = [{ fn: 'count', label: T('Rows', 'पंक्तियाँ') }]; D().setTiles(cur); }
     D().addTile(t); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Added the headline number “' + t.label + '”.', 'मुख्य संख्या “' + t.label + '” जुड़ी।')) + '</div>', openBtn()); return Promise.resolve();
@@ -161,7 +169,7 @@
     return d.length >= 3 ? 'make a dashboard with ' + d : 'make a dashboard';
   }
   C.dashCommand = function (q, ctx) {
-    var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
+    var s = hindiMake(q.trim()), low = s.toLowerCase(), on = DASH.test(s) || /\b(?:add|put|include|insert|create|remove|delete|drop|hide|jodo|jod\s+do|dalo|daalo|rakho|hatao)\b[^.]*\b(?:headline|kpi)\b|(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)[^.]*(?:जोड़|डालो|रखो|हटाओ|हटा\s*दो)|(?:जोड़|डालो|रखो|हटाओ)[^.]*(?:headline|kpi|हेडलाइन|मुख्य\s*संख्या)/i.test(s) || (D().count() > 0 && /\b(?:chart|graph)\s*(?:no\.?\s*|#)?\d+\b|\b(?:first|second|third|fourth|fifth|sixth|last|latest)\s+(?:chart|graph)\b|\b(?:headline|kpi|tile|big number)s?\b/i.test(s));
     var pinThis = /^\s*(pin|keep|save)\s+(this|it|that)(\s+(chart|graph))?\s*[.!]?\s*$/i.test(s) || /^\s*(add|put|include)\s+(this|it|that)(\s+(chart|graph))?\s+(to|on|in)\s+(the\s+)?(my\s+)?(dashboard|board)\s*[.!]?\s*$/i.test(s) || /^\s*(dashboard|board)\s+(this|it)\s*$/i.test(s);
     if (!on && !pinThis) return null;
     if (pinThis) { pinNow(nice(C.last && C.last.q ? C.last.q : 'Chart')); return Promise.resolve(); }
@@ -189,7 +197,7 @@
       return STL.dashPlan.refresh(ctx).then(function (r) { explainCard(r); });
     }
     // headline tiles
-    if (/\b(headline|kpi|tile|big number|key (?:number|figure)s?)\b/i.test(s) && /\b(add|put|show|include|make|create|insert|want)\b/i.test(s) && !/\b(hide|remove|delete|drop)\b/i.test(s) && !/\b(numbers?|figures?|tiles?)\s+(on|off)\b/i.test(s)) return addTile(ctx, s);
+    if (/\b(headline|kpi|tile|big number|key (?:number|figure)s?)\b|हेडलाइन|मुख्य\s*संख्या/i.test(s) && /\b(add|put|show|include|make|create|insert|want|jodo|jod\s+do|dalo|daalo|rakho|dikhao)\b|जोड़|डालो|रखो|दिखाओ/i.test(s) && !/\b(hide|remove|delete|drop)\b/i.test(s) && !/\b(numbers?|figures?|tiles?)\s+(on|off)\b/i.test(s)) return addTile(ctx, s);
     if (/\b(remove|delete|drop|take off|get rid of)\b/i.test(s) && /\b(headline|kpi|tile|big number)\b/i.test(s)) return dropTile(s);
     // change one chart: type, title, width, how many bars
     var ed = editChart(ctx, s); if (ed) return ed;
@@ -236,6 +244,10 @@
         return hiGroup && /^(?:कुल|औसत|मध्यिका|संख्या|सर्वाधिक|न्यूनतम)\s/.test(x) && !/अनुसार/.test(x) ? x + ' ' + hiGroup + ' के अनुसार' : x;
       });
       qs = qs.reduce(function (acc, x) { if (acc.length && !own.test(x)) acc[acc.length - 1] += ' and ' + x; else acc.push(x); return acc; }, []);
+      // “total sales and total profit by month”: the first piece has no grouping of its own, so it takes the “by month” of the piece after it
+      for (var qi = qs.length - 2; qi >= 0; qi--) {
+        if (!/\b(by|per|for each|each|wise|over|trend|vs|versus)\b|अनुसार|वार/i.test(qs[qi]) && /\b(total|sum|average|avg|mean|median|count|highest|lowest)\b/i.test(qs[qi])) { var gm = /\s+(?:by|per)\s+.+$/i.exec(qs[qi + 1]); if (gm) qs[qi] += gm[0]; }
+      }
       if (!qs.length) return planDashboard(ctx, focus);
       say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-say">' + esc(T('Building the dashboard: ' + qs.length + ' chart' + (qs.length === 1 ? '' : 's') + '. Each is drawn here first, then pinned.', 'डैशबोर्ड बन रहा है: ' + qs.length + ' चार्ट। हर एक पहले यहाँ बनता है, फिर जुड़ता है।')) + '</div>');
       var had = D().count(), fresh = /\b(make|build|create|prepare|design|generate|draw|set up|setup|start|new)\b/i.test(s);   // “make a dashboard with …” starts a new one; “add … to the dashboard” adds
