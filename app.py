@@ -47,6 +47,7 @@ except ImportError:
 # App Configuration
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
+TERMS_VERSION = "1.1"  # bump with EULA.md; people are asked to accept again
 STATIC_FONTS_DIR = BASE_DIR / "static" / "fonts"
 DIST_DIR = BASE_DIR / "dist"
 APP_HTML = "Stellura.html"
@@ -2616,6 +2617,20 @@ def generate_report():
 # ---------------------------------------------------------------------------
 # Health Check
 # ---------------------------------------------------------------------------
+
+@app.route("/api/terms")
+def terms_text():
+    """The Terms of Use / EULA text (single source of truth: EULA.md), shown in the app."""
+    f = BASE_DIR / "EULA.md"
+    text = f.read_text(encoding="utf-8") if f.exists() else ""
+    return jsonify({"text": text, "version": TERMS_VERSION})
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Browser-tab icon (the active logo chosen with tools/make_icons.py)."""
+    return send_from_directory(str(BASE_DIR / "static" / "brand"), "stellura.ico", mimetype="image/x-icon")
+
 
 @app.route("/api/health")
 def health_check():

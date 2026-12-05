@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Installer — Stellura — Orbit</title>
+  <defs>
+    <linearGradient id="c-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17c3a6"/><stop offset="1" stop-color="#4a3fc4"/></linearGradient>
+  </defs>
+  <path d="M128 12 L228 70 L228 186 L128 244 L28 186 L28 70 Z" fill="url(#c-bg)" stroke="#fff" stroke-opacity=".25" stroke-width="3" stroke-linejoin="round"/>
+  <g transform="rotate(-28 128 128)"><path d="M42 128 A86 34 0 0 1 214 128" fill="none" stroke="#fff" stroke-width="9" stroke-opacity=".92" stroke-linecap="round"/></g>
+  <path d="M128 62 L140 116 L194 128 L140 140 L128 194 L116 140 L62 128 L116 116 Z" fill="#fff"/>
+  <g transform="rotate(-28 128 128)"><path d="M214 128 A86 34 0 0 1 42 128" fill="none" stroke="#fff" stroke-width="9" stroke-opacity=".92" stroke-linecap="round"/></g>
+  <circle cx="199" cy="96" r="12" fill="#ffd36b" stroke="#4a3fc4" stroke-width="5"/>
+  <g id="install-badge"><circle cx="196" cy="196" r="54" fill="#12b886" stroke="#ffffff" stroke-width="9"/><path d="M196 166 V210 M178 194 L196 212 L214 194" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

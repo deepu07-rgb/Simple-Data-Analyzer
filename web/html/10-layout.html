@@ -19,12 +19,7 @@
     <!-- Toolbar -->
     <div id="toolbar">
       <div class="product-brand">
-        <div class="product-mark" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-            <path d="M5 7v18l5-4 5 4V7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M22 7v18M19 7h6M19 25h6" stroke="#58d2c4" stroke-width="2.2" stroke-linecap="round"/>
-          </svg>
-        </div>
+        <div class="product-mark" aria-hidden="true"><img src="/static/brand/logo.svg" alt="" width="28" height="28"></div>
         <div>
           <div class="product-name">Stellura</div>
           <div class="product-subtitle">स्टेल्यूरा · Worksheet Intelligence Studio</div>
@@ -95,6 +90,7 @@
           <button class="p2-ovf-item" onclick="PRJ.openDialog();_p2CloseOverflow()" role="menuitem">Projects / प्रोजेक्ट…</button>
           <button class="p2-ovf-item" onclick="BIG.pickFile();_p2CloseOverflow()" role="menuitem">Open large file / बड़ी फ़ाइल खोलें…</button>
           <div class="p2-ovf-sep"></div>
+          <button class="p2-ovf-item" onclick="TERMS.open();_p2CloseOverflow()" role="menuitem">About &amp; Terms of Use / जानकारी और शर्तें</button>
           <button class="p2-ovf-item" onclick="switchTool('settings');_p2CloseOverflow()" role="menuitem">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
             Settings / सेटिंग्स
@@ -281,8 +277,8 @@
           <h4>Recent Sessions</h4>
           <div id="recentFilesList"></div>
         <div class="welcome-footer" style="margin-top: 30px; text-align: center; font-size: 11px; color: var(--text-muted); opacity: 0.85;">
-          <span class="developer-signature">Developed By - Neeraj Purohit, purohitneeraj87@gmail.com</span><br>
-          Email- rjjo200924001769@rajasthan.in
+          <span class="developer-signature">Developed by Neeraj Purohit &middot; <a href="mailto:purohitneeraj87@gmail.com">purohitneeraj87@gmail.com</a></span><br>
+          <a href="#" onclick="TERMS.open();return false">Terms of Use &amp; License / उपयोग की शर्तें</a> &middot; Free for non-commercial use
         </div>
       </div>
       </div>
@@ -1135,8 +1131,7 @@
             </div>
             
             <div class="welcome-footer" style="margin-top: 30px; text-align: center; font-size: 11px; color: var(--text-muted); opacity: 0.85; border-top: 1px solid var(--border); padding-top: 15px;">
-              <span class="developer-signature">Developed By - Neeraj Purohit, purohitneeraj87@gmail.com</span><br>
-              Email- <a href="mailto:rjjo200924001769@rajasthan.in" style="color: var(--accent); text-decoration: none;">rjjo200924001769@rajasthan.in</a>
+              <span class="developer-signature">Developed by Neeraj Purohit &middot; <a href="mailto:purohitneeraj87@gmail.com" style="color: var(--accent); text-decoration: none;">purohitneeraj87@gmail.com</a></span>
             </div>
           </div>
         </div>
@@ -1330,12 +1325,12 @@
       <span class="status-stat hidden" id="statMin" title="Min of selected cells">Min <span id="statMinVal">0</span></span>
       <span class="status-stat hidden" id="statMax" title="Max of selected cells">Max <span id="statMaxVal">0</span></span>
       <span id="dqBadge" style="display:none"></span>
-      <span class="status-credit developer-signature" style="font-family:'Outfit',sans-serif;font-weight:650;font-size:11px;color:#4338ca;letter-spacing:0.02em;">&#9670; Developed by Neeraj Purohit, purohitneeraj87@gmail.com &#9670;</span>
       <div class="status-zoom">
         <button class="zoom-btn" onclick="changeWorksheetZoom(-10)" title="Zoom out">-</button>
         <span class="zoom-value" id="zoomValue">100%</span>
         <button class="zoom-btn" onclick="changeWorksheetZoom(10)" title="Zoom in">+</button>
       </div>
+      <span class="status-credit developer-signature" id="statusCredit">Developed by Neeraj Purohit &middot; <a href="mailto:purohitneeraj87@gmail.com">purohitneeraj87@gmail.com</a> &middot; <a href="#" onclick="TERMS.open();return false" title="Terms of Use &amp; License / उपयोग की शर्तें">Terms</a></span>
     </div>
   </div>
 </div>
@@ -1385,6 +1380,21 @@
       <button class="tb-btn" onclick="closeModal('sheetModal')">Cancel</button>
       <button class="tb-btn primary" onclick="importSelectedSheet()">Import</button>
     </div>
+  </div>
+</div>
+
+<!-- Terms of Use / About (also the first-run acceptance screen) -->
+<div class="modal-overlay" id="termsModal">
+  <div class="modal terms-modal" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+    <div class="terms-head">
+      <img src="/static/brand/logo.svg" alt="" width="52" height="52">
+      <div><h3 id="termsTitle">Stellura</h3>
+        <div class="terms-sub" id="termsSub">Free for non-commercial use &middot; Developed by Neeraj Purohit</div></div>
+    </div>
+    <div class="terms-note" id="termsNote"></div>
+    <div class="terms-body" id="termsBody" tabindex="0">Loading…</div>
+    <div class="terms-dev">Developed by <b>Neeraj Purohit</b> &middot; <a href="mailto:purohitneeraj87@gmail.com">purohitneeraj87@gmail.com</a></div>
+    <div class="modal-actions" id="termsActions"></div>
   </div>
 </div>
 
