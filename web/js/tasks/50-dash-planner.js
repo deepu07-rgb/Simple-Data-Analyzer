@@ -150,7 +150,7 @@
     var done = plan.pins.map(function (pin) { return D.build(pin).then(function (out) { return { pin: pin, out: out }; }).catch(function () { return null; }); });
     return Promise.all(done).then(function (res) {
       res.filter(Boolean).forEach(function (r) {
-        var t = insight(r.pin, r.out, ctx); if (t) { r.pin.note = t; if (['cat1', 'trend', 'hour', 'cat2', 'share1'].indexOf(r.pin.key) >= 0) r.pin.find = t; }
+        var t = insight(r.pin, r.out, ctx); if (t) { r.pin.note = t; r.pin.noteAuto = t; if (['cat1', 'trend', 'hour', 'cat2', 'share1'].indexOf(r.pin.key) >= 0) r.pin.find = t; }
         kept.push(r.pin);
       });
       // the shares of the commonest group, as a tile
@@ -167,9 +167,9 @@
     var D = STL.dashboard, pins = []; for (var i = 0; i < D.count(); i++) pins.push(D.pin(i));
     return Promise.all(pins.map(function (pin) { return D.build(pin).then(function (out) { return { pin: pin, out: out }; }).catch(function () { return null; }); })).then(function (res) {
       var finds = [], mains = [];
-      res.filter(Boolean).forEach(function (r, i) { var t = insight(r.pin, r.out, ctx); if (t) { r.pin.note = t; finds.push(r.pin.title + ': ' + t); } ((r.pin.spec || {}).ys || []).forEach(function (y) { if (y.col >= 0 && mains.indexOf(y.col) < 0) mains.push(y.col); }); });
+      res.filter(Boolean).forEach(function (r, i) { var t = insight(r.pin, r.out, ctx); if (t) { r.pin.note = t; r.pin.noteAuto = t; finds.push(r.pin.title + ': ' + t); } ((r.pin.spec || {}).ys || []).forEach(function (y) { if (y.col >= 0 && mains.indexOf(y.col) < 0) mains.push(y.col); }); });
       quality(ctx, mains).forEach(function (q) { finds.push('⚠ ' + q); });
-      D.setFindings(finds.slice(0, 8)); pins.forEach(function (p, i) { D.update(i, { note: p.note }); });
+      D.setFindings(finds.slice(0, 8)); pins.forEach(function (p, i) { D.update(i, { note: p.note, noteAuto: p.noteAuto }); });
       return D.tiles().length ? Promise.all(D.tiles().map(function () { return null; })).then(function () { return { pins: pins, tiles: [], findings: finds.slice(0, 8) }; }) : { pins: pins, tiles: [], findings: finds.slice(0, 8) };
     });
   };
