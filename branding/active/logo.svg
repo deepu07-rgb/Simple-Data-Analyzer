@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Stellura — Constellation Bars</title>
+  <defs>
+    <linearGradient id="a-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a78f0"/><stop offset="1" stop-color="#3b2fb0"/></linearGradient>
+    <linearGradient id="a-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9d3ff"/></linearGradient>
+    <radialGradient id="a-glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#a-bg)"/>
+  <rect x="3" y="3" width="250" height="250" rx="55" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3"/>
+  <rect x="48" y="150" width="40" height="64" rx="10" fill="url(#a-bar)"/>
+  <rect x="108" y="118" width="40" height="96" rx="10" fill="url(#a-bar)"/>
+  <rect x="168" y="86" width="40" height="128" rx="10" fill="url(#a-bar)"/>
+  <polyline points="68,130 128,98 188,64" fill="none" stroke="#58d2c4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="68" cy="130" r="9" fill="#58d2c4" stroke="#3b2fb0" stroke-width="4"/>
+  <circle cx="128" cy="98" r="9" fill="#58d2c4" stroke="#3b2fb0" stroke-width="4"/>
+  <circle cx="190" cy="62" r="34" fill="url(#a-glow)"/>
+  <path d="M190 32 L198 54 L220 62 L198 70 L190 92 L182 70 L160 62 L182 54 Z" fill="#ffd36b" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+</svg>
