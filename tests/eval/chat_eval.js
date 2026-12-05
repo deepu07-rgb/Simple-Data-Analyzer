@@ -3,7 +3,7 @@
 // A reading is right only if the kind of answer, the columns, the sum/average and every filter value are right.
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { HINDI, ENGLISH } = require(process.env.SET === 'b' ? './chat_questions_b' : './chat_questions');
+const { HINDI, ENGLISH } = require(({ b: './chat_questions_b', c: './chat_questions_c' })[process.env.SET] || './chat_questions');
 const BASE = process.env.BASE || 'http://127.0.0.1:5000', OUT = process.env.OUT || path.join(os.tmpdir(), 'chat_eval.json');
 const lang = q => /[ऀ-ॿ]/.test(q) ? 'hindi' : /\b(kul|kitn|ausat|har|me|ki|ka|ke|hai|hain|sabse|jile|zile|batao|dikhao|mahine|kaun|kis|aur|wale|pe|mariz|umar|aspatal|kya|kaisa|jeeta|wise|wala|jilewar|zilewar)\b/i.test(q) ? 'hinglish' : 'english';
 function toIntent(H, p) {

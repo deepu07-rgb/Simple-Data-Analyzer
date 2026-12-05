@@ -116,8 +116,11 @@
     [/(\d[\d,.]*)\s*(saal|sal|varsh|baras|rupaye|rupay|rs|din|dino|mahine|वर्ष|साल|रुपये|दिन|महीने)?\s*(se|say|से)\s*(kam|kum|neeche|niche|chhota|chota|chhoti|choti|कम|नीचे|छोटा|छोटी)(?![a-z])/g, ' below $1 '],
     [/\bsab(se|si)\s+(zyada|jyada|jada|ziada|adhik|jyaada|zyaada|badha|bada|bade|badi|upar|uper|top)\b|सबसे\s+(ज़्यादा|ज्यादा|अधिक|बड़ा|बड़ी|बड़े)/g, ' highest '],
     [/\bsab(se|si)\s+(kam|chhota|chota|chhoti|choti|neeche|niche|kum)\b|सबसे\s+(कम|छोटा|छोटी|नीचे)/g, ' lowest '],
+    [/\b(?:kitna|kitni)\s+(paisa|paise|rashi|raashi|rakam|fees?|shulk|kharch|kharcha|bill|amount|income|aay|vetan|salary)\b/g, ' how much $1 '], [/\b(paisa|paise|rashi|raashi|rakam|fees?|shulk|kharch|kharcha|bill|amount|income|aay|vetan|salary)\s+(?:kitna|kitni)\b/g, ' how much $1 '],
     [/\b(kitne|kitni|kitna|kitnay|kitney)\s+(alag|alag-alag|prakar|tarah)\b|कितने\s+(अलग|प्रकार)/g, ' how many different '],
     [/\b(ke|ki|ka)?\s*(hisab|hisaab|anusar|according)\s*(se)?\b|(के|की|का)?\s*(हिसाब से|अनुसार)/g, ' by '],
+    [/\bhar\s+(mahine|mahina|maheene|mahino)\b|हर\s+(महीने|माह)/g, ' monthly '], [/\bhar\s+(din|roz)\b|\b(rozana|roj)\b|हर\s+दिन/g, ' daily '], [/\bhar\s+(saal|sal|varsh)\b|हर\s+(साल|वर्ष)/g, ' trend over the years '],
+    [/\b(sambandh\w*|samband\w*|rishta|rishte|relation)\b|संबंध|सम्बन्ध/g, ' relationship '], [/\b(paisa|paise|paisay|paisai)\b/g, ' money '], [/\b(umar|umr|umra)\b/g, ' age '],
     [/\bhar\s+([^\s]+)\s+(ka|ki|ke|me|mein|par)\b/g, ' by $1 '], [/हर\s+([^\s]+)\s+(का|की|के|में|पर)/g, ' by $1 '],
     [/\b(mahine|mahina|maheene|mahino|mahinon)\s*(dar|wise|war|vaar)\s*(mahine|mahina)?\b|महीने\s*(दर|वार)\s*(महीने)?/g, ' monthly trend '],
     [/\b(saal|sal|varsh|baras)\s*(dar|wise|war|vaar)\s*(saal|sal)?\b|साल\s*(दर|वार)\s*(साल)?/g, ' trend over the years '],
@@ -143,7 +146,7 @@
     [/\b(aur)\b/g, ' and '], [/\b(ya)\b/g, ' or '], [/\b(nahi|nahin|nai|na)\b/g, ' not '],
     [/\b(me|mein|mai|main|mei)\b/g, ' in '],
     [/\b(dikhao|batao|bataiye|dikhaiye|bataye|dikhaye|chahiye|do|karo|kijiye|kariye|banao|bana do|nikalo|nikaliye|pata karo|janna hai|jaanna hai|samjhao|please|plz|zara|jara)\b/g, ' '],
-    [/\b(ka|ki|ke|ko|se|hai|hain|he|tha|the|thi|kya|bhi|to|hi|wala|wale|wali|liye|lie|kar|ek|yeh|ye|woh|wo|ab|abhi|is|us|iska|uska|iski|uski|iske|uske|mujhe|hume|hamein|apna|apne)\b/g, ' ']
+    [/\b(ka|ki|ke|ko|se|hai|hain|he|tha|the|thi|kya|bhi|to|hi|wala|wale|wali|liye|lie|kar|ek|yeh|ye|woh|wo|ab|abhi|is|us|iska|uska|iski|uski|iske|uske|mujhe|hume|hamein|apna|apne|mila|mile|milti|laga|lagi|lage|gaya|gayi|gaye|aayi|aaya|aaye|hua|hui|hue|ilake|ilaka|pe)\b/g, ' ']
   ];
   var KEEPW = { highest: 1, lowest: 1, how: 1, many: 1, different: 1, by: 1, monthly: 1, trend: 1, over: 1, the: 1, years: 1, unusual: 1, values: 1, forecast: 1, key: 1, findings: 1, clusters: 1, sentiment: 1, of: 1, comments: 1, duplicate: 1, empty: 1, why: 1,
     median: 1, average: 1, total: 1, which: 1, rows: 1, where: 1, only: 1, chart: 1, month: 1, year: 1, and: 1, or: 1, not: 1, 'in': 1 };
@@ -167,7 +170,7 @@
   // words with the same meaning that office files use for the same column (umar / aayu, tarikh / tithi / dinank)
   var SAME = [['आयु', 'उम्र', 'उमर', 'वय'], ['तिथि', 'दिनांक', 'तारीख', 'तारीख़'], ['जिला', 'ज़िला', 'जनपद'], ['राशि', 'रकम', 'रक़म'], ['वेतन', 'तनख्वाह', 'तनख़्वाह', 'पगार'],
     ['स्थिति', 'हालत', 'स्टेटस'], ['पद', 'ओहदा'], ['विभाग', 'महकमा'], ['पुरुष', 'आदमी'], ['महिला', 'औरत', 'स्त्री']];
-  var SAME_LAT = { umar: 'उम्र', umr: 'उम्र', umra: 'उम्र', aayu: 'आयु', ayu: 'आयु', aayuu: 'आयु', tarikh: 'तारीख', tareekh: 'तारीख', tarik: 'तारीख', dinank: 'दिनांक', tithi: 'तिथि', tithee: 'तिथि',
+  var SAME_LAT = { chai: 'चाय', chay: 'चाय', chini: 'चीनी', cheeni: 'चीनी', dal: 'दाल', daal: 'दाल', chawal: 'चावल', chaval: 'चावल', gehun: 'गेहूं', gehu: 'गेहूं', doodh: 'दूध', dudh: 'दूध', jeera: 'जीरा', jira: 'जीरा', sarson: 'सरसों', sarso: 'सरसों', chana: 'चना', bajra: 'बाजरा', umar: 'उम्र', umr: 'उम्र', umra: 'उम्र', aayu: 'आयु', ayu: 'आयु', aayuu: 'आयु', tarikh: 'तारीख', tareekh: 'तारीख', tarik: 'तारीख', dinank: 'दिनांक', tithi: 'तिथि', tithee: 'तिथि',
     asweekrit: 'अस्वीकृत', asvikrit: 'अस्वीकृत', aswikrit: 'अस्वीकृत', asweekrut: 'अस्वीकृत', asvikrut: 'अस्वीकृत', asvikar: 'अस्वीकार', aswikar: 'अस्वीकार', nirast: 'निरस्त', nirasth: 'निरस्त', kharij: 'खारिज', khaarij: 'खारिज',
     sweekrit: 'स्वीकृत', svikrit: 'स्वीकृत', swikrit: 'स्वीकृत', sweekrut: 'स्वीकृत', manjoor: 'मंजूर', manjur: 'मंजूर', lambit: 'लंबित', nistarit: 'निस्तारित', purush: 'पुरुष', mahila: 'महिला', mahilaon: 'महिला',
     rakam: 'रकम', raqam: 'रकम', tankhwah: 'तनख्वाह', tankha: 'तनख्वाह', pagar: 'पगार', vetan: 'वेतन', vetn: 'वेतन', halat: 'हालत', status: 'स्टेटस', janpad: 'जनपद', aadmi: 'आदमी', aurat: 'औरत' };
@@ -186,6 +189,12 @@
   }
   // the word of the open file that a word in English letters stands for, or null
   H.fileWord = function (w, dict) {
+    var r = fileWord1(w, dict); if (r || w.length < 5) return r;
+    var alts = [w.replace(/aon$/, 'a'), w.replace(/iyon$/, 'i'), w.replace(/on$/, ''), w.replace(/ein$/, '')];        // balikaon = बालिका, mahilayein = महिला
+    for (var i = 0; i < alts.length; i++) if (alts[i] !== w && alts[i].length >= 4 && (r = fileWord1(alts[i], dict))) return r;
+    return null;
+  };
+  function fileWord1(w, dict) {
     if (!dict || !dict.size) return null;
     var hit = EN_HI[w] ? sameIn(EN_HI[w], dict) || partIn(EN_HI[w], dict) : null;
     if (hit) return hit;
@@ -200,12 +209,13 @@
     var endC = !/[aeiou]$/.test(w), tail = function (a) { return endC === /[\u093E-\u094C]$/.test(a) ? 0.5 : 0; };   // sweekrit = स्वीकृत, not स्वीकृति
     var best = list.slice().sort(function (a, b) { return lev(main, a) + tail(a) - lev(main, b) - tail(b); })[0], d = lev(main, best);
     // a close spelling, or the same four-plus consonants in order (sweekrit = स्वीकृत) — but a Hinglish phrasing word only when almost exact
-    var ok = d <= Math.max(1, Math.floor(best.length / 3)) || (k.length >= 4 && d <= Math.ceil(best.length / 2));
+    var uniq = list.length === 1 && w.length >= 5;          // the only word of the file with this sound (samanya = सामान्य): a looser spelling is accepted
+    var ok = d <= Math.max(1, Math.floor(best.length / 3)) || (k.length >= 4 && d <= Math.ceil(best.length / 2)) || (uniq && d <= Math.ceil(best.length * 0.65));
     return ok && (!HINT.test(w) || d <= 1) ? best : null;
-  };
+  }
   H.hinglish = function (question, headers, cat) {
     var q0 = String(question || ''), subs = [], lat = latinWords(headers, cat), dict = H.fileDict(headers, cat), hasDeva = dict.size > 0;
-    var q = ' ' + q0.toLowerCase().replace(/[?!।,]+/g, ' ') + ' ';
+    var q = ' ' + q0.toLowerCase().replace(/[?!।,]+/g, ' ').replace(/\b(?!mahin|saal|varsh|baras)([a-z]{3,}?)e?(?:wise|war|vaar)\b/g, ' by $1 ') + ' ';        // blockwise, zilewar = by block, by zila
     // 1. names from the file first: a Hinglish word that is the sound of a Devanagari column name or value becomes that word
     q = q.replace(/[a-z]+/g, function (w) {
       if (lat[w] || w.length < 3) return w;
