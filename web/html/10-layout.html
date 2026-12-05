@@ -91,6 +91,9 @@
           <button class="p2-ovf-item" onclick="BIG.pickFile();_p2CloseOverflow()" role="menuitem">Open large file / बड़ी फ़ाइल खोलें…</button>
           <div class="p2-ovf-sep"></div>
           <button class="p2-ovf-item" onclick="_ddReopenTour();_p2CloseOverflow()" role="menuitem">Quick start / शुरुआत कैसे करें</button>
+          <button class="p2-ovf-item" onclick="window.open('/static/guide/troubleshooting.html','_blank');_p2CloseOverflow()" role="menuitem">Troubleshooting / समस्या समाधान</button>
+          <button class="p2-ovf-item" onclick="STL.openMonthly();_p2CloseOverflow()" role="menuitem">Monthly report (one-page PDF) / मासिक रिपोर्ट (एक पृष्ठ PDF)</button>
+          <button class="p2-ovf-item" onclick="STL.fixFont.open();_p2CloseOverflow()" role="menuitem">Fix old-font Hindi text / पुराने फ़ॉन्ट का हिंदी ठीक करें</button>
           <button class="p2-ovf-item" onclick="window.open('/static/guide/quickstart.html','_blank');_p2CloseOverflow()" role="menuitem">Printable quick-start card / छापने योग्य कार्ड</button>
           <button class="p2-ovf-item" onclick="TERMS.open();_p2CloseOverflow()" role="menuitem">About &amp; Terms of Use / जानकारी और शर्तें</button>
           <button class="p2-ovf-item" onclick="switchTool('settings');_p2CloseOverflow()" role="menuitem">
@@ -659,6 +662,11 @@
       <div class="panel" id="hindi-panel">
         <div class="panel-header"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg>Hindi Font Converter</h3><button class="panel-close" onclick="closePanel('hindi')">&times;</button></div>
         <div class="panel-body">
+          <div class="panel-section">
+            <div class="panel-section-title">One click</div>
+            <button class="tb-btn primary" onclick="STL.fixFont.open()" style="width:100%;justify-content:center">Fix old-font Hindi text · पुराने फ़ॉन्ट का हिंदी ठीक करें</button>
+            <div class="big-note" style="margin-top:6px">Kruti Dev / DevLys → normal Hindi, with a preview first.</div>
+          </div>
           <div class="panel-section">
             <div class="panel-section-title">Convert Table Data</div>
             <label>Source Font</label>
@@ -1560,6 +1568,7 @@
     <div class="modal-actions" style="margin-top:12px;flex-shrink:0">
       <button class="tb-btn" onclick="window.open('/static/guide/guide.html','_blank')">📘 Open the full user guide · पूरी उपयोग गाइड</button>
       <button class="tb-btn" onclick="window.open('/static/guide/quickstart.html','_blank')">🖨 Printable quick-start card · छापने योग्य कार्ड</button>
+      <button class="tb-btn" onclick="window.open('/static/guide/troubleshooting.html','_blank')">🛠 Troubleshooting (Hindi + English) · समस्या समाधान</button>
       <button class="tb-btn primary" onclick="closeModal('docsModal')">Close</button>
     </div>
   </div>

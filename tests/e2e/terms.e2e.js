@@ -54,6 +54,7 @@ let failures = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/cannot look for a newer version/.test(ab.t) && /^mailto:purohitneeraj87@gmail\.com\?subject=/.test(ab.mail) && decodeURIComponent(ab.mail).includes('version ' + health.version), 'the update note explains the app is offline and gives an e-mail link that carries the version', ab.mail);
   ok(await page.evaluate(() => document.querySelector('#termsTabs button[data-l=en]').classList.contains('on')), 'the English tab is selected by default');
   // ---- Check my installation
+  ok(await page.evaluate(() => { const l = document.getElementById('taTrouble'); return !!l && /troubleshooting\.html$/.test(l.getAttribute('href')) && l.target === '_blank'; }), 'About has a link to the Troubleshooting page');
   await page.click('#taCheck'); await page.waitForSelector('#taCheckOut .tc-head', { timeout: 15000 });
   let ck = await page.evaluate(() => ({ head: document.querySelector('#taCheckOut .tc-head').innerText, items: [...document.querySelectorAll('#taCheckOut .tc-list li')].map(l => l.innerText) }));
   ok(/All good/.test(ck.head) && ck.items.length >= 7 && ck.items.every(t => /^[✔⚠✖ℹ]/.test(t)) && ck.items.some(t => /Python parts/.test(t)) && ck.items.some(t => /saved in/.test(t)), 'Check my installation: all good, with one line per check (files, parts, saving, disk, terms, AI)', ck);
