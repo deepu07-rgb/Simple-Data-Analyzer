@@ -1,5 +1,6 @@
 ; Stellura installer (Inno Setup 6, https://jrsoftware.org/isinfo.php — free).
-; Build on Windows:  1) python tools\build.py   2) python tools\make_license_txt.py   3) open this file in Inno Setup and press Compile.
+; Build on Windows:  1) python tools\prepare_runtime.py   2) python tools\build.py   3) python tools\make_license_txt.py   4) open this file in Inno Setup and press Compile.
+;   Step 1 puts the Windows packages (Flask, pandas, DuckDB ...) into runtime\python; the bundled Python has no pip, so without it the installed app cannot start.
 ; Output: installer\Output\Stellura-Setup-2.3.0.exe
 ; Needs Inno Setup 6.3 or newer (for ArchitecturesInstallIn64BitMode=x64compatible).
 ; NOTE: written and checked for syntax by hand; it could not be compiled in the build environment (no Windows / Inno Setup there).
@@ -9,6 +10,11 @@
 #define AppVersion   "2.3.0"
 #define AppPublisher "Neeraj Purohit"
 #define AppEmail     "purohitneeraj87@gmail.com"
+
+; stop early, with a clear message, if the bundled Python has no packages yet
+#if !DirExists("..\runtime\python\Lib\site-packages\flask")
+  #error The bundled Python has no packages. Run  python tools\prepare_runtime.py  first (see the first lines of this file).
+#endif
 
 [Setup]
 AppId={{6F3B8E52-5A7C-4D0B-9C1E-7A21D5B4E9A1}

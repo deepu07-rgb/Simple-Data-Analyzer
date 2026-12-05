@@ -144,6 +144,19 @@ Every push also runs all of the above on **Windows and Linux** in GitHub Actions
 
 The browser test needs Node.js and Playwright. It fails if any request leaves the PC.
 
+## Build the Windows installer
+
+The portable folder (`start.bat`) and the installer use the Windows "embeddable" Python in `runtime/python`. It has no pip and none of Stellura's packages, so they are put there once, on the build PC, before the installer is compiled:
+
+```
+python tools/prepare_runtime.py     # downloads the Windows packages (needs internet once, ~300 MB), patches python311._pth, then checks
+python tools/prepare_runtime.py --check
+python tools/build.py
+python tools/make_license_txt.py
+```
+
+Then open `installer/Stellura.iss` in Inno Setup 6.3+ and press Compile (output: `installer/Output/Stellura-Setup-<version>.exe`). The script stops with a message if the packages are missing. `runtime/python/Lib/` is not committed. After compiling, install on a clean Windows PC that has no Python and run **More → About & Terms → Check my installation**.
+
 ## Layout
 
 | Path | What |
@@ -154,6 +167,7 @@ The browser test needs Node.js and Playwright. It fails if any request leaves th
 | `office_api.py` | Excel proforma filling, Word letters, dashboard PowerPoint / PDF (offline, `python-pptx`, `Pillow`) |
 | `web/js/charts/` | Chart engine (60), Studio (61), table visuals (62), Large File charts (63), Dashboard (64) |
 | `web/` | Source of the web app: CSS, HTML and JavaScript parts listed in `web/manifest.txt`. **Edit these.** |
+| `tools/prepare_runtime.py` | Puts the Windows packages into `runtime/python` for the portable folder and the installer |
 | `tools/build.py` | Builds `dist/Stellura.html` (one offline file) from `web/`. `app.py` rebuilds automatically when sources change |
 | `static/` | Libraries and fonts served locally (no internet needed). Licences in `static/js/THIRD_PARTY_LICENSES.txt` |
 | `tests/` | pytest and Playwright checks |
