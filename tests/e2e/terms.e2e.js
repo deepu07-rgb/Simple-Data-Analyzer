@@ -53,6 +53,20 @@ let failures = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/Neeraj Purohit/.test(ab.t) && /non-commercial/.test(ab.t) && /Terms version\s*1\.1/.test(ab.t), 'About shows the developer, the licence and the terms version', ab.t);
   ok(/cannot look for a newer version/.test(ab.t) && /^mailto:purohitneeraj87@gmail\.com\?subject=/.test(ab.mail) && decodeURIComponent(ab.mail).includes('version ' + health.version), 'the update note explains the app is offline and gives an e-mail link that carries the version', ab.mail);
   ok(await page.evaluate(() => document.querySelector('#termsTabs button[data-l=en]').classList.contains('on')), 'the English tab is selected by default');
+  // ---- Check my installation
+  await page.click('#taCheck'); await page.waitForSelector('#taCheckOut .tc-head', { timeout: 15000 });
+  let ck = await page.evaluate(() => ({ head: document.querySelector('#taCheckOut .tc-head').innerText, items: [...document.querySelectorAll('#taCheckOut .tc-list li')].map(l => l.innerText) }));
+  ok(/All good/.test(ck.head) && ck.items.length >= 7 && ck.items.every(t => /^[✔⚠✖ℹ]/.test(t)) && ck.items.some(t => /Python parts/.test(t)) && ck.items.some(t => /saved in/.test(t)), 'Check my installation: all good, with one line per check (files, parts, saving, disk, terms, AI)', ck);
+  await page.click('#termsTabs button[data-l="hi"]'); await page.waitForTimeout(500);
+  ck = await page.evaluate(() => ({ head: document.querySelector('#taCheckOut .tc-head').innerText, items: [...document.querySelectorAll('#taCheckOut .tc-list li')].map(l => l.innerText) }));
+  ok(/सब ठीक है/.test(ck.head) && ck.items.every(t => /[ऀ-ॿ]/.test(t)), 'switching to हिन्दी shows the same check result in Hindi (no new request needed)', ck);
+  await page.click('#taCopy'); await page.waitForTimeout(300); ok(/कॉपी हो गया/.test(await page.innerText('#taCopy')), 'Copy report works');
+  await page.click('#termsTabs button[data-l="en"]'); await page.waitForTimeout(300);
+  await page.route('**/api/selfcheck', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app_version: '2.3.0', python: '3', platform: 'x', folder: '/x', data_folder: '/y', summary: { ok: 1, warn: 0, fail: 1, info: 0 }, checks: [{ id: 'a', level: 'ok', en: 'Fine.', hi: 'ठीक।' }, { id: 'libs', level: 'fail', en: 'Missing files in static/js: echarts.min.js (charts).', hi: 'static/js में फ़ाइलें नहीं मिलीं: echarts.min.js' }] }) }));
+  await page.click('#taCheck'); await page.waitForTimeout(500);
+  ck = await page.evaluate(() => ({ head: document.querySelector('#taCheckOut .tc-head').className + ' ' + document.querySelector('#taCheckOut .tc-head').innerText, items: [...document.querySelectorAll('#taCheckOut .tc-list li')].map(l => l.innerText + '|' + l.className) }));
+  ok(/tc-fail 1 problem found/.test(ck.head) && /Missing files in static\/js/.test(ck.items[1]) && /tc-fail/.test(ck.items[1]), 'a missing file is shown as a problem, with what to do', ck);
+  await page.unroute('**/api/selfcheck');
   await page.click('#termsTabs button[data-l="hi"]'); await page.waitForTimeout(500);
   const hib = await page.evaluate(() => document.getElementById('termsBody').innerText);
   ok(/उपयोग की शर्तें और अंतिम-उपयोगकर्ता लाइसेंस समझौता/.test(hib) && /सॉफ़्टवेयर का व्यावसायिक उपयोग निषिद्ध है/.test(hib) && /नीरज पुरोहित/.test(hib) && /अंग्रेज़ी पाठ/.test(hib), 'the Hindi tab shows the full Hindi agreement (non-commercial, developer, English text prevails)', hib.slice(0, 200));

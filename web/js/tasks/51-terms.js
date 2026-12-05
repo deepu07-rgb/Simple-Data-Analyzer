@@ -36,14 +36,43 @@ var TERMS = (function () {
       + '<div class="ta-upd"><b>' + (h ? 'अपडेट की जाँच' : 'Check for updates') + '</b> — '
       + (h ? 'Stellura पूरी तरह ऑफ़लाइन है और अपने-आप इंटरनेट से नहीं जुड़ता, इसलिए वह नया संस्करण खुद नहीं खोज सकता। नया संस्करण पाने के लिए डेवलपर से संपर्क करें; ऊपर लिखा अपना संस्करण साथ बताएँ।'
              : 'Stellura works fully offline and never connects to the internet by itself, so it cannot look for a newer version on its own. To get the latest version, ask the developer and mention the version shown above.')
-      + ' <a class="ta-btn" id="taMail" href="mailto:' + MAIL + '?subject=' + subj + '">' + (h ? '✉ अपडेट माँगें' : '✉ Ask for the latest version') + '</a></div>';
+      + ' <a class="ta-btn" id="taMail" href="mailto:' + MAIL + '?subject=' + subj + '">' + (h ? '✉ अपडेट माँगें' : '✉ Ask for the latest version') + '</a></div>'
+      + '<div class="ta-upd"><b>' + (h ? 'इंस्टॉलेशन जाँच' : 'Check my installation') + '</b> — '
+      + (h ? 'देखें कि ऐप को चाहिए वाली फ़ाइलें और हिस्से इस कंप्यूटर पर हैं या नहीं। कुछ बाहर नहीं भेजा जाता।' : 'See whether the files and parts the app needs are on this computer. Nothing is sent anywhere.')
+      + ' <button type="button" class="ta-btn" id="taCheck">' + (h ? '🔍 जाँचें' : '🔍 Check now') + '</button><div id="taCheckOut"></div></div>';
   }
   function accepted() { try { return localStorage.getItem(KEY) === VERSION; } catch (e) { return true; } }
   function setLang(l) {
     lang = l; document.querySelectorAll('#termsTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === l); b.setAttribute('aria-selected', b.dataset.l === l); });
-    if (!accepting) document.getElementById('termsAbout').innerHTML = aboutHtml();   // the About block follows the chosen language
+    if (!accepting) { document.getElementById('termsAbout').innerHTML = aboutHtml(); wireCheck(); }   // the About block follows the chosen language
     var b = document.getElementById('termsBody'); b.innerHTML = 'Loading…';
     load(l).then(function (h) { if (lang === l) { b.innerHTML = h; b.scrollTop = 0; b.lang = l; var v = document.getElementById('taVer'); if (v && APPV) { v.textContent = APPV; var m = document.getElementById('taMail'); if (m) m.href = 'mailto:' + MAIL + '?subject=' + encodeURIComponent('Stellura update request (version ' + APPV + ')'); } } });
+  }
+  // ---- "Check my installation": the answer is listed in the chosen language; "Copy report" gives plain English text to send to the developer
+  var lastCheck = null;
+  function renderCheck() {
+    var out = document.getElementById('taCheckOut'); if (!out || !lastCheck) return;
+    var h = lang === 'hi', r = lastCheck, S = r.summary, icon = { ok: '✔', warn: '⚠', fail: '✖', info: 'ℹ' };
+    var head = S.fail ? (h ? S.fail + ' समस्या मिली — नीचे लिखा उपाय करें।' : S.fail + ' problem' + (S.fail > 1 ? 's' : '') + ' found — see what to do below.')
+      : S.warn ? (h ? 'सब ठीक है, पर ' + S.warn + ' चेतावनी है।' : 'Everything works, with ' + S.warn + ' warning' + (S.warn > 1 ? 's' : '') + '.') : (h ? 'सब ठीक है — इंस्टॉलेशन पूरी है।' : 'All good — the installation is complete.');
+    out.innerHTML = '<div class="tc-head tc-' + (S.fail ? 'fail' : S.warn ? 'warn' : 'ok') + '">' + esc(head) + '</div><ul class="tc-list">'
+      + r.checks.map(function (c) { return '<li class="tc-' + c.level + '"><span>' + icon[c.level] + '</span> ' + esc(h ? c.hi : c.en) + '</li>'; }).join('') + '</ul>'
+      + '<button type="button" class="ta-btn" id="taCopy">' + (h ? '📋 रिपोर्ट कॉपी करें' : '📋 Copy report') + '</button>';
+    try { var ab0 = document.getElementById('termsAbout'); ab0.scrollTop = out.offsetTop - 6; } catch (e) {}   // the result's first line (the verdict) at the top of the block
+    document.getElementById('taCopy').onclick = function () {
+      var txt = 'Stellura ' + r.app_version + ' — installation check\nPython ' + r.python + ' · ' + r.platform + '\nFolder: ' + r.folder + '\n\n' + r.checks.map(function (c) { return '[' + c.level.toUpperCase() + '] ' + c.en; }).join('\n') + '\n';
+      var done = function () { var b = document.getElementById('taCopy'); if (b) b.textContent = h ? '✔ कॉपी हो गया' : '✔ Copied'; };
+      try { navigator.clipboard.writeText(txt).then(done, function () { fallbackCopy(txt); done(); }); } catch (e) { fallbackCopy(txt); done(); }
+    };
+  }
+  function fallbackCopy(t) { var a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} a.remove(); }
+  function wireCheck() {
+    var b = document.getElementById('taCheck'); if (!b) return;
+    b.onclick = function () {
+      var out = document.getElementById('taCheckOut'); out.textContent = lang === 'hi' ? 'जाँच हो रही है…' : 'Checking…';
+      fetch('/api/selfcheck').then(function (r) { return r.json(); }).then(function (j) { lastCheck = j; renderCheck(); }).catch(function () { out.textContent = lang === 'hi' ? 'जाँच नहीं हो सकी — ऐप का सर्वर नहीं चल रहा?' : 'The check could not run — is the app server running?'; });
+    };
+    renderCheck();
   }
   function show(mode) {
     var m = document.getElementById('termsModal'); if (!m) return;
@@ -60,7 +89,7 @@ var TERMS = (function () {
     m.style.zIndex = accepting ? 100000 : ''; m.classList.add('visible');
     setLang(hi() ? 'hi' : 'en');
     if (accepting) {
-      document.getElementById('termsAccept').onclick = function () { try { localStorage.setItem(KEY, VERSION); } catch (e) {} accepting = false; m.classList.remove('visible'); m.style.zIndex = ''; };
+      document.getElementById('termsAccept').onclick = function () { try { localStorage.setItem(KEY, VERSION); } catch (e) {} accepting = false; m.classList.remove('visible'); m.style.zIndex = ''; try { if (typeof _ddInitTour === 'function') _ddInitTour(); } catch (e) {} };
       document.getElementById('termsDecline').onclick = function () {
         document.getElementById('termsNote').innerHTML = '<b style="color:#ff9b9b">' + (hi() ? 'शर्तें स्वीकार किए बिना Stellura का उपयोग नहीं हो सकता। कृपया इस विंडो को बंद कर दें।' : 'Stellura cannot be used without accepting the Terms. Please close this window.') + '</b>';
         try { window.close(); } catch (e) {}

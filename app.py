@@ -2628,6 +2628,13 @@ def terms_text():
     return jsonify({"text": text, "lang": lang, "version": TERMS_VERSION, "app_version": APP_VERSION})
 
 
+@app.route("/api/selfcheck")
+def selfcheck_route():
+    """'Check my installation' (About screen): are the files, parts and folders the app needs there? Looks only at this computer."""
+    import selfcheck
+    return jsonify(selfcheck.run_checks(BASE_DIR, APP_VERSION))
+
+
 @app.route("/favicon.ico")
 def favicon():
     """Browser-tab icon (the active logo chosen with tools/make_icons.py)."""

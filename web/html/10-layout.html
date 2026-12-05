@@ -90,6 +90,8 @@
           <button class="p2-ovf-item" onclick="PRJ.openDialog();_p2CloseOverflow()" role="menuitem">Projects / प्रोजेक्ट…</button>
           <button class="p2-ovf-item" onclick="BIG.pickFile();_p2CloseOverflow()" role="menuitem">Open large file / बड़ी फ़ाइल खोलें…</button>
           <div class="p2-ovf-sep"></div>
+          <button class="p2-ovf-item" onclick="_ddReopenTour();_p2CloseOverflow()" role="menuitem">Quick start / शुरुआत कैसे करें</button>
+          <button class="p2-ovf-item" onclick="window.open('/static/guide/quickstart.html','_blank');_p2CloseOverflow()" role="menuitem">Printable quick-start card / छापने योग्य कार्ड</button>
           <button class="p2-ovf-item" onclick="TERMS.open();_p2CloseOverflow()" role="menuitem">About &amp; Terms of Use / जानकारी और शर्तें</button>
           <button class="p2-ovf-item" onclick="switchTool('settings');_p2CloseOverflow()" role="menuitem">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
@@ -1557,6 +1559,7 @@
     </div>
     <div class="modal-actions" style="margin-top:12px;flex-shrink:0">
       <button class="tb-btn" onclick="window.open('/static/guide/guide.html','_blank')">📘 Open the full user guide · पूरी उपयोग गाइड</button>
+      <button class="tb-btn" onclick="window.open('/static/guide/quickstart.html','_blank')">🖨 Printable quick-start card · छापने योग्य कार्ड</button>
       <button class="tb-btn primary" onclick="closeModal('docsModal')">Close</button>
     </div>
   </div>
