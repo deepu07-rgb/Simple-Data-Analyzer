@@ -100,4 +100,5 @@
 @file js/tasks/60-skill-audit.js
 @file js/tasks/61-skill-compare.js
 @file js/tasks/62-voice.js
+@file js/tasks/63-skill-people.js
 @file html/90-tail.html

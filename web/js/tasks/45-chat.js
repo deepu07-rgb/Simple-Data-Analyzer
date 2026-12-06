@@ -174,9 +174,14 @@
   }
 
   // ------------------------------------------------------------ the panel
-  var CSS = '#chatPanel{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);z-index:9000;background:var(--card-bg,#fff);color:var(--text-primary,#0f172a);border-left:1px solid var(--border,#e2e8f0);box-shadow:-12px 0 32px rgba(15,23,42,.16);display:flex;flex-direction:column;font-size:14px}' +
+  var CSS = '#chatPanel{position:fixed;top:0;right:0;bottom:0;width:min(var(--chat-w,420px),100vw);z-index:9000;background:var(--card-bg,#fff);color:var(--text-primary,#0f172a);border-left:1px solid var(--border,#e2e8f0);box-shadow:-12px 0 32px rgba(15,23,42,.16);display:flex;flex-direction:column;font-size:14px}' +
     '#chatPanel .ch-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border,#e2e8f0);background:linear-gradient(135deg,#6d5bd0,#14a38b);color:#fff}' +
     '#chatPanel .ch-head b{font-size:15px;flex:1}#chatPanel .ch-head button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:13px}' +
+    '#chatGrip{position:absolute;left:-5px;top:0;bottom:0;width:11px;cursor:ew-resize;z-index:2;touch-action:none;background:transparent}#chatGrip::after{content:"";position:absolute;left:4px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--border,#cbd5e1);opacity:.9}#chatGrip:hover::after,#chatGrip:focus-visible::after,body.chat-resizing #chatGrip::after{background:#6d5bd0}#chatGrip:focus-visible{outline:2px solid #6d5bd0;outline-offset:-2px}' +
+    'body.chat-docked{margin-right:var(--chat-w,420px)}body.chat-docked #app{width:auto}body.chat-docked .document-meta{display:none}body.chat-resizing{user-select:none;cursor:ew-resize}body.chat-resizing iframe{pointer-events:none}' +
+    '#chatPanel.min{top:auto;left:auto;right:18px;bottom:18px;width:min(320px,calc(100vw - 36px))!important;height:auto;border:1px solid var(--border,#e2e8f0);border-radius:14px;overflow:hidden;box-shadow:0 8px 28px rgba(15,23,42,.28)}#chatPanel.min #chatThread,#chatPanel.min #chatFoot,#chatPanel.min #chatGrip{display:none}#chatPanel.min .ch-head{cursor:pointer}#chatPanel{min-width:0}' +
+    '#chatPanel .ch-card,#chatThread{min-width:0}#chatPanel .ch-card{overflow-x:auto;overflow-wrap:anywhere;flex-shrink:0}#chatPanel .ch-me{flex-shrink:0}#chatPanel .ch-head button:focus-visible{outline:2px solid #fff;outline-offset:1px}' +
+    '@media (max-width:599px){#chatGrip{display:none}}' +
     '#chatThread{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg-primary,#f8fafc)}' +
     '.ch-me{align-self:flex-end;max-width:85%;background:#6d5bd0;color:#fff;padding:8px 12px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;word-break:break-word}' +
     '.ch-card{align-self:stretch;background:var(--card-bg,#fff);border:1px solid var(--border,#e2e8f0);border-radius:14px 14px 14px 4px;padding:10px 12px;box-shadow:0 1px 3px rgba(15,23,42,.06)}' +
@@ -185,8 +190,8 @@
     '.ch-card .prj-h .dl-btn{font-size:12px!important;padding:3px 9px!important;height:auto!important;line-height:1.4!important;margin:0!important}' +
     '.ch-ai{color:#b45309}.ch-steps{margin:6px 0 4px 18px;padding:0;font-size:13px}.ch-steps li{margin:2px 0}.ch-ok{color:#0f766e;font-weight:700;align-self:center}.ch-danger{background:#b91c1c!important;border-color:#b91c1c!important}.ch-head-line{font-weight:700;margin:4px 0}.ch-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ch-acts .tb-btn{font-size:12px}' +
     '.ch-chart{height:280px;margin-top:6px}.ch-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}.ch-tbl td,.ch-tbl th{border-bottom:1px solid var(--border,#eef2f7);padding:4px 6px;text-align:left}.ch-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}' +
-    '#chatFoot{border-top:1px solid var(--border,#e2e8f0);padding:8px 10px 10px;background:var(--card-bg,#fff)}#chatRow{display:flex;gap:6px;align-items:flex-end}' +
-    '#chatIn{flex:1;resize:none;min-height:42px;max-height:120px;border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:10px;font:15px/1.4 inherit;background:var(--bg-primary,#fff);color:inherit;font-family:inherit}' +
+    '#chatFoot{border-top:1px solid var(--border,#e2e8f0);padding:8px 10px 10px;background:var(--card-bg,#fff)}#chatRow{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}' +
+    '#chatIn{flex:1 1 150px;min-width:150px;resize:none;min-height:42px;max-height:120px;border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:10px;font:15px/1.4 inherit;background:var(--bg-primary,#fff);color:inherit;font-family:inherit}' +
     '#chatSend{height:42px;min-width:56px;border:0;border-radius:10px;background:#6d5bd0;color:#fff;font-size:18px;cursor:pointer}' +
     '.hk-bar{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}.hk-modes{display:inline-flex;border:1px solid var(--border,#cbd5e1);border-radius:8px;overflow:hidden}' +
     '.hk-m{border:0;background:transparent;padding:4px 10px;cursor:pointer;font-size:12.5px;color:inherit}.hk-m.on{background:#6d5bd0;color:#fff}.hk-sug{display:flex;gap:4px;flex-wrap:wrap;align-items:center}' +
@@ -197,11 +202,60 @@
     '.ch-ex{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ch-ex button{border:1px solid var(--border,#cbd5e1);background:var(--card-bg,#fff);border-radius:16px;padding:4px 10px;font-size:12.5px;cursor:pointer;color:inherit}';
   function ensureCss() { if (!$('chatCss')) { var s = document.createElement('style'); s.id = 'chatCss'; s.textContent = CSS; document.head.appendChild(s); } }
 
+  // ------------------------------------------------------------ size, dock and minimise
+  // On a wide screen the chat sits BESIDE the page (the page gets a right margin the width of the chat) instead of on top of it;
+  // the person drags the left edge to choose the width, or minimises it to a small bar. On a narrow screen it stays an overlay.
+  var WKEY = 'stellura_chat_w', DEFW = 420, MINW = 300, DOCKFROM = 900, pendingResize = 0;
+  function lget(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* the width is just not remembered */ } }
+  function clampW(w) { var max = Math.max(MINW, Math.round(window.innerWidth * 0.7)); return Math.max(MINW, Math.min(max, Math.round(w) || DEFW)); }
+  C.width = function () { return clampW(+lget(WKEY) || DEFW); };
+  function tellLayout() {
+    if (pendingResize) return;
+    pendingResize = requestAnimationFrame(function () {
+      pendingResize = 0;
+      (C.charts || []).forEach(function (c) { try { c.resize(); } catch (e) { /* a disposed chart */ } });
+      try { window.dispatchEvent(new Event('resize')); } catch (e) { /* old browser */ }
+    });
+  }
+  C.layout = function () {
+    var p = $('chatPanel'); if (!p) return;
+    var open = p.style.display !== 'none', min = p.classList.contains('min'), w = C.width();
+    document.documentElement.style.setProperty('--chat-w', w + 'px');
+    p.style.width = min ? '' : Math.min(w, window.innerWidth) + 'px';
+    var dock = open && !min && window.innerWidth >= DOCKFROM, was = document.body.classList.contains('chat-docked');
+    document.body.classList.toggle('chat-docked', dock);
+    if (dock !== was || dock) tellLayout();
+  };
+  function setMin(on) {
+    var p = $('chatPanel'); if (!p) return; p.classList.toggle('min', on);
+    var b = $('chatMin'); if (b) { b.textContent = on ? '▢' : '▁'; b.title = on ? T('Open the chat', 'चैट खोलें') : T('Minimise', 'छोटा करें'); b.setAttribute('aria-label', on ? 'restore' : 'minimise'); }
+    C.layout(); if (!on) { scrollDown(); var i = $('chatIn'); if (i) i.focus(); }
+  }
+  function gripWire(p) {
+    var g = $('chatGrip'); if (!g) return;
+    var dragW = 0;
+    function setW(w) { dragW = clampW(w); document.documentElement.style.setProperty('--chat-w', dragW + 'px'); p.style.width = Math.min(dragW, window.innerWidth) + 'px'; tellLayout(); }
+    g.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { /* older browser */ }
+      document.body.classList.add('chat-resizing'); dragW = 0;
+      var move = function (ev) { setW(window.innerWidth - ev.clientX); };
+      var up = function () { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); document.body.classList.remove('chat-resizing'); if (dragW) lset(WKEY, String(dragW)); C.layout(); };
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('dblclick', function () { lset(WKEY, String(DEFW)); C.layout(); });
+    g.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0; if (e.key === 'Home') { lset(WKEY, String(DEFW)); C.layout(); e.preventDefault(); return; }
+      if (d) { e.preventDefault(); lset(WKEY, String(clampW(C.width() + d))); C.layout(); }
+    });
+  }
+  window.addEventListener('resize', function () { var p = $('chatPanel'); if (p && !pendingResize) C.layout(); });
+
   STL.openChat = function (q) {
     ensureCss(); var p = $('chatPanel');
     if (!p) {
       p = document.createElement('div'); p.id = 'chatPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat');
-      p.innerHTML = '<div class="ch-head"><span style="font-size:20px">💬</span><b>' + T('Chat with your data', 'डेटा से बातचीत') + '</b><button id="chatNew" title="' + esc(T('New conversation', 'नई बातचीत')) + '">↺</button><button id="chatX" aria-label="close">×</button></div>' +
+      p.innerHTML = '<div class="ch-head"><span style="font-size:20px">💬</span><b>' + T('Chat with your data', 'डेटा से बातचीत') + '</b><button id="chatNew" title="' + esc(T('New conversation', 'नई बातचीत')) + '">↺</button><button id="chatMin" title="' + esc(T('Minimise', 'छोटा करें')) + '" aria-label="minimise">▁</button><button id="chatX" title="' + esc(T('Close', 'बंद करें')) + '" aria-label="close">×</button></div><div id="chatGrip" role="separator" aria-orientation="vertical" tabindex="0" title="' + esc(T('Drag to resize (double-click to reset)', 'खींचकर आकार बदलें (रीसेट के लिए डबल-क्लिक)')) + '" aria-label="resize chat"></div>' +
         '<div id="chatThread"></div><div id="chatFoot"><div id="chatType"></div><div id="chatRow"><textarea id="chatIn" rows="1" lang="hi" placeholder="' + esc(T('Ask in English, हिंदी or Hinglish — e.g. “jile ke hisab se kul rashi”', 'अंग्रेज़ी, हिंदी या हिंग्लिश में पूछें — जैसे “ज़िले के अनुसार कुल राशि”')) + '"></textarea><button id="chatSend" aria-label="send">➤</button></div></div>';
       document.body.appendChild(p);
       var inp = $('chatIn');
@@ -209,11 +263,14 @@
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
       inp.addEventListener('input', function () { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
       $('chatSend').onclick = function () { C.typer.flush(); send(); };
-      $('chatX').onclick = function () { p.style.display = 'none'; var f = $('chatFab'); if (f) f.style.display = ''; };
+      $('chatX').onclick = function (e) { e.stopPropagation(); p.classList.remove('min'); p.style.display = 'none'; var f = $('chatFab'); if (f) f.style.display = ''; C.layout(); };
+      $('chatMin').onclick = function (e) { e.stopPropagation(); setMin(!p.classList.contains('min')); };
+      p.querySelector('.ch-head').addEventListener('click', function (e) { if (p.classList.contains('min') && !e.target.closest('button')) setMin(false); });
+      gripWire(p);
       $('chatNew').onclick = function () { C.charts.forEach(function (c) { try { c.dispose(); } catch (e) {} }); C.charts = []; C.last = null; $('chatThread').innerHTML = ''; welcome(); };
       welcome();
     }
-    p.style.display = 'flex'; var fab = $('chatFab'); if (fab) fab.style.display = 'none';
+    p.style.display = 'flex'; p.classList.remove('min'); var fab = $('chatFab'); if (fab) fab.style.display = 'none'; C.layout();
     setTimeout(function () { var i = $('chatIn'); if (i) i.focus(); }, 30);
     if (q) { $('chatIn').value = q; send(); }
   };
@@ -270,7 +327,17 @@
       var uq = C.legacyQuestion(q, ctx);
       if (uq) { var n = document.createElement('div'); n.className = 'ch-say'; n.style.alignSelf = 'flex-end'; n.textContent = T('🔤 Read from Kruti Dev / DevLys typing as: ', '🔤 कृतिदेव / देवलिस टाइपिंग से पढ़ा: ') + uq; $('chatThread').appendChild(n); q = uq; }
       return answer(q, ctx);
-    }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
+    }).catch(function (e) { failed(q, e); });
+  }
+  // something broke while answering: never a bare JavaScript message and never a card left saying “Counting…”; say so plainly and offer questions that do work
+  function failed(q, e) {
+    try { if (window.console) console.error('chat:', e); } catch (x) { /* no console */ }
+    try { var cs = document.querySelectorAll('#chatThread .ch-card'), last = cs[cs.length - 1]; if (last && /Counting…|गिनती हो रही है…/.test(last.textContent) && last.textContent.length < 240) last.parentNode.removeChild(last); } catch (x) { /* nothing to tidy */ }
+    return context().then(function (ctx) { return examples(ctx); }, function () { return []; }).then(function (ex) {
+      var card = addCard(T('I could not answer that one', 'इसका उत्तर नहीं दे सका'), '<div class="ch-say">' + esc(T('Something went wrong while reading “' + q + '”. Nothing in your file was changed. Try again with the column name in the sentence, or tap one of these:', '“' + q + '” को पढ़ते समय कुछ गड़बड़ हुई। आपकी फ़ाइल में कुछ नहीं बदला। वाक्य में कॉलम का नाम डालकर फिर कोशिश करें, या इनमें से कोई दबाएँ:')) + '</div>' + (ex.length ? exChips(ex) : '') +
+        '<details style="margin-top:6px"><summary class="ch-say" style="cursor:pointer">' + esc(T('Technical detail', 'तकनीकी जानकारी')) + '</summary><div class="ch-say">' + esc(e && e.message ? e.message : String(e)) + '</div></details>');
+      wire(card);
+    });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
   C.api = { context: function () { return context(); }, answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); }, draw: function (ctx, I, u, title, type) { return drawGrouped(ctx, I, u, title, type); } };   // for the dashboard and the analyst skills commands (49-chat-dashboard.js)
@@ -313,15 +380,17 @@
     var dq = !noDays && daysQuestion(q, ctx); if (dq && (!I.intent || I.intent === 'none' || I.conf < 0.6 || I.y !== dq.have)) return daysAnswer(q, ctx, dq, title0);
     if (I.final) return notUnderstood(q, ctx, u, title);                                    // a clear "not this way" (a range of years) is said, not handed to the model to guess
     if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
+    if (I.intent === 'share' && !yCatOf(I)) return notUnderstood(q, ctx, u, title);          // a share of nothing in particular (the question named no value) is not an answer
     C.last = { q: q, nq: u.nq, res: I };
     var vals = (I.vals || []).map(function (v) { return { col: v.col, value: v.value }; });
     if (I.intent === 'agg' || I.intent === 'count' || I.intent === 'distinct' || I.intent === 'share') {
       var card = addCard(title, understoodLine(u) + '<div class="ch-say">' + T('Counting…', 'गिनती हो रही है…') + '</div>');
       return scalar(ctx, I).then(function (r) {
         if (I.intent === 'share' || I.share) {
+          var yc = yCatOf(I); if (!yc) { card.parentNode && card.parentNode.removeChild(card); return notUnderstood(q, ctx, u, title); }
           var pc = I.intent === 'share' ? r.value : (r.total ? r.value / r.total * 100 : null), part = I.intent === 'share' ? r.part : r.value, of = I.intent === 'share' ? r.n : r.total;
-          card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(T('Share where “' + ctx.H[I.yCat.col] + '” is “' + I.yCat.value + '”', '“' + ctx.H[I.yCat.col] + '” = “' + I.yCat.value + '” का हिस्सा')) + '</div>' +
-            '<div class="ch-big">' + (pc === null ? '–' : (Math.round(pc * 10) / 10) + '%') + ' <small>(' + fmt(part) + T(' of ', ' / ') + fmt(of) + T(' rows', ' पंक्तियाँ') + ')</small></div>' + usedLine(ctx, of, I.intent === 'share' ? I.base : [], [I.yCat.col]) +
+          card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(T('Share where “' + ctx.H[yc.col] + '” is “' + yc.value + '”', '“' + ctx.H[yc.col] + '” = “' + yc.value + '” का हिस्सा')) + '</div>' +
+            '<div class="ch-big">' + (pc === null ? '–' : (Math.round(pc * 10) / 10) + '%') + ' <small>(' + fmt(part) + T(' of ', ' / ') + fmt(of) + T(' rows', ' पंक्तियाँ') + ')</small></div>' + usedLine(ctx, of, I.intent === 'share' ? I.base : [], [yc.col]) +
             '<div class="ch-acts">' + chip(T('By group', 'समूह के अनुसार'), rateByQ(ctx, I)) + '</div>';
           if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown(); return;
         }
@@ -345,7 +414,8 @@
     return Promise.resolve();
   }
   function chip(label, q) { return q ? '<button class="tb-btn" data-q="' + esc(q) + '">' + esc(label) + '</button>' : ''; }
-  function rateByQ(ctx, I) { var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== I.yCat.col && !(I.conds || []).some(function (x) { return x.col === c.i; }); })[0]; return g ? 'percentage of ' + I.yCat.value + ' by ' + ctx.H[g.i] : ''; }
+  function yCatOf(I) { return I.yCat || (I.conds && I.conds[0]) || (I.vals && I.vals[0]) || null; }          // the value a share is about (“Female” in “percentage of female employees”)
+  function rateByQ(ctx, I) { var yc = yCatOf(I); if (!yc) return ''; var g = ctx.cat.filter(function (c) { return c.cat && !c.numeric && c.i !== yc.col && !(I.conds || []).some(function (x) { return x.col === c.i && x !== yc; }); })[0]; return g ? 'percentage of ' + yc.value + ' by ' + ctx.H[g.i] : ''; }
   // ---- days between two date columns: offered as a new column, then the question is answered with it
   function dateCols(ctx) { return ctx.cat.filter(function (c) { return c.date; }); }
   function daysQuestion(q, ctx) {
