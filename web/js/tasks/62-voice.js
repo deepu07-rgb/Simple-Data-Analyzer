@@ -206,7 +206,40 @@
       if (get(AUTOKEY, '0') === '1') { var go = document.getElementById('chatSend'); if (go) go.click(); }
     });
   }
+  // ---------------------------------------------------------------- dictation lent by a host page
+  // When Stellura is shown inside another page (the claude.ai artifact), the browser blocks the
+  // microphone for the inner frame. The host page can then listen for us and send the words as
+  // messages: {stlHost:'dictation', type:'available'|'partial'|'final'|'state', ...}. We only
+  // ever put the words in the chat box, after the same clean-up as the browser's own speech.
+  var host = { ok: false }, hostBuf = [];
+  var HOSTERR = { not_granted: ['Dictation was not allowed. Allow it in the page’s Permissions menu, or type instead.', 'बोलकर टाइप की अनुमति नहीं मिली। पेज के Permissions मेनू से अनुमति दें या टाइप करें।'], unavailable: ['Speech typing is not offered for this language or account here. Try the EN button, or type Hindi by sound with अ Hindi.', 'इस भाषा या खाते के लिए यहाँ बोलकर टाइप उपलब्ध नहीं। EN बटन आज़माएँ या अ Hindi से टाइप करें।'], rate_limited: ['Too many dictations at once. Wait a moment and try again.', 'एक साथ बहुत सारे डिक्टेशन हैं। थोड़ी देर बाद फिर कोशिश करें।'], upstream_error: ['The speech service failed. Try again, or type.', 'स्पीच सेवा में गड़बड़ी हुई। फिर कोशिश करें या टाइप करें।'], no_gesture: ['The page did not accept the tap. Press the 🎤 button in the bar at the top of the page instead.', 'पेज ने टैप स्वीकार नहीं किया। पेज के ऊपर की पट्टी का 🎤 बटन दबाएँ।'], dismissed: ['Dictation was not allowed this time. Tap 🎤 again when you are ready.', 'इस बार अनुमति नहीं दी गई। तैयार होने पर 🎤 फिर दबाएँ।'] };
+  function hostEnd(reason) {
+    var heard = hostBuf.join('').replace(/\s+/g, ' ').trim(); hostBuf = []; listening = false; setBtn();
+    if (heard) { if (!document.getElementById('chatIn') && STL.openChat) { try { STL.openChat(); } catch (e) { /* the box may not open */ } } finish([{ t: heard, c: 1 }]); return; }
+    var e = HOSTERR[reason]; if (e) say('⚠ ' + esc(T(e[0], e[1]))); else if (strip() && /Listening|सुन रहा/.test(strip().textContent)) say('🎤 ' + esc(T('I heard nothing. Tap 🎤 and speak a little closer.', 'कुछ सुनाई नहीं दिया। 🎤 दबाकर थोड़ा पास से बोलें।')));
+  }
+  V.hostMessage = function (d) {
+    if (!d || d.stlHost !== 'dictation') return;
+    if (d.type === 'available') { host.ok = !!d.value; var m = document.getElementById('chatMic'); if (m && host.ok) { m.style.opacity = ''; m.title = T('Speak your question (Hindi or English)', 'बोलकर पूछें (हिंदी या अंग्रेज़ी)'); } return; }
+    if (d.type === 'partial') { if (d.text) say('🎤 … ' + esc(d.text)); return; }
+    if (d.type === 'final') { hostBuf.push(String(d.text || '')); return; }
+    if (d.type === 'error') { hostBuf = []; listening = false; setBtn(); hostEnd(d.code); return; }
+    if (d.type === 'state') {
+      if (d.state === 'listening') { listening = true; setBtn(); if (!document.getElementById('chatIn') && STL.openChat) { try { STL.openChat(); } catch (e) { /* the box may not open */ } } say('🎤 ' + esc(T('Listening… speak your question.', 'सुन रहा हूँ… अपना प्रश्न बोलें।'))); }
+      else if (d.state === 'idle') hostEnd(d.reason === 'stopped' || d.reason === 'viewer_stopped' || d.reason === 'hidden' ? '' : d.reason);
+    }
+  };
+  function hostStart() {
+    if (listening) { try { root.parent.postMessage({ stlApp: 'dictation-stop' }, '*'); } catch (e) { /* host gone */ } return; }
+    hostBuf = []; say('🎤 ' + esc(T('Starting…', 'शुरू हो रहा है…')));
+    try { root.parent.postMessage({ stlApp: 'dictation-start', language: get(LANGKEY, 'hi-IN') === 'hi-IN' ? 'hi' : 'en' }, '*'); } catch (e) { say('⚠ ' + esc(T('Could not reach the page’s dictation.', 'पेज के डिक्टेशन तक नहीं पहुँच सका।'))); }
+  }
+  V.host = host;
+  root.addEventListener('message', function (ev) { if (ev.source === root.parent) V.hostMessage(ev.data); });
+  try { if (root.parent) root.parent.postMessage({ stlApp: 'hello' }, '*'); } catch (e) { /* not framed */ }
+
   function start() {
+    if (host.ok) { hostStart(); return; }
     var Ctor = SR(); if (!Ctor) { say('⚠ ' + esc(T('This browser has no speech recognition. Use Chrome or Edge, or type Hindi by sound with the “अ Hindi” button (works offline).', 'इस ब्राउज़र में बोलकर टाइप नहीं है। Chrome या Edge चलाएँ, या “अ Hindi” बटन से टाइप करें (ऑफ़लाइन)।'))); return; }
     if (listening && rec) { try { rec.stop(); } catch (e) { /* already stopped */ } return; }
     rec = new Ctor(); rec.lang = get(LANGKEY, 'hi-IN'); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 5;
@@ -228,9 +261,9 @@
     var mic = document.createElement('button'); mic.id = 'chatMic'; mic.type = 'button'; mic.title = T('Speak your question (Hindi or English)', 'बोलकर पूछें (हिंदी या अंग्रेज़ी)'); mic.setAttribute('aria-label', 'microphone'); mic.style.cssText = 'min-width:42px;border:1px solid var(--border,#cbd5e1);border-radius:10px;background:var(--bg-primary,#fff);cursor:pointer;font-size:18px';
     var lang = document.createElement('button'); lang.id = 'chatLang'; lang.type = 'button'; lang.title = T('Language you will speak: हिंदी (also understands English words) or English', 'बोलने की भाषा: हिंदी (अंग्रेज़ी शब्द भी) या English'); lang.style.cssText = 'min-width:34px;border:1px solid var(--border,#cbd5e1);border-radius:10px;background:var(--bg-primary,#fff);cursor:pointer;font-size:13px';
     var send = document.getElementById('chatSend'); row.insertBefore(lang, send); row.insertBefore(mic, send);
-    mic.onclick = function () { if (get(OKKEY, '0') !== '1') consent(function () { start(); }); else start(); };
+    mic.onclick = function () { if (host.ok || get(OKKEY, '0') === '1') start(); else consent(function () { start(); }); };
     lang.onclick = function () { set(LANGKEY, get(LANGKEY, 'hi-IN') === 'hi-IN' ? 'en-IN' : 'hi-IN'); setBtn(); say('🎤 ' + esc(get(LANGKEY, 'hi-IN') === 'hi-IN' ? T('Speaking Hindi (English words are fine).', 'हिंदी में बोलें (अंग्रेज़ी शब्द चलेंगे)।') : T('Speaking English.', 'अंग्रेज़ी में बोलें।'))); };
-    if (!V.supported()) { mic.title = T('This browser has no speech recognition (use Chrome or Edge)', 'इस ब्राउज़र में बोलकर टाइप नहीं (Chrome/Edge चलाएँ)'); mic.style.opacity = '.5'; }
+    if (!V.supported() && !host.ok) { mic.title = T('This browser has no speech recognition (use Chrome or Edge)', 'इस ब्राउज़र में बोलकर टाइप नहीं (Chrome/Edge चलाएँ)'); mic.style.opacity = '.5'; }
     setBtn();
   }
   var open0 = STL.openChat; STL.openChat = function () { var r = open0.apply(this, arguments); try { attach(); } catch (e) { /* the box works without the mic */ } return r; };
