@@ -61,6 +61,15 @@
     return did;
   }
   function lastCard() { var cs = document.querySelectorAll('#chatThread .ch-card'); return cs.length ? cs[cs.length - 1] : null; }
+  // runs one sentence as if it had been typed, taps the confirmations that the person has already agreed to by running the plan; resolves true when the answer shows no error
+  S.runStep = function (step) {
+    return C.api.context().then(function (ctx) {
+      return Promise.resolve(C.api.answer(step, ctx)).then(function () { return new Promise(function (r) { setTimeout(r, 350); }); }).then(function () {
+        var clicked = clickAuto(lastCard(), step);
+        return new Promise(function (r) { setTimeout(r, clicked ? 1500 : 300); }).then(function () { var cn = lastCard(); return !(cn && cn.querySelector('.big-err')); });
+      });
+    });
+  };
   function runPlan(steps, card, ui) {
     var start = S.undoDepth(), pinsBefore = STL.dashboard ? STL.dashboard.count() : 0, i = 0, failed = [];
     ui.run.disabled = true;
@@ -68,13 +77,8 @@
     function next() {
       if (i >= steps.length) return Promise.resolve();
       var n = i++, step = steps[n]; mark(n, '…', '');
-      return C.api.context().then(function (ctx) {
-        var n0 = document.querySelectorAll('#chatThread .ch-card').length;
-        return Promise.resolve(C.api.answer(step, ctx)).then(function () { return new Promise(function (r) { setTimeout(r, 350); }); }).then(function () {
-          var c = lastCard(); var clicked = clickAuto(c, step);
-          return new Promise(function (r) { setTimeout(r, clicked ? 1500 : 300); }).then(function () { var cn = document.querySelectorAll('#chatThread .ch-card')[document.querySelectorAll('#chatThread .ch-card').length - 1]; var bad = cn && cn.querySelector('.big-err'); if (bad) { failed.push(step); mark(n, '✖', 'pl-bad'); } else mark(n, '✔', 'pl-ok'); return n0; });
-        });
-      }).catch(function () { failed.push(step); mark(n, '✖', 'pl-bad'); }).then(next);
+      return S.runStep(step).then(function (okStep) { if (okStep) mark(n, '✔', 'pl-ok'); else { failed.push(step); mark(n, '✖', 'pl-bad'); } })
+      .catch(function () { failed.push(step); mark(n, '✖', 'pl-bad'); }).then(next);
     }
     return next().then(function () {
       var done = card.querySelector('[data-plan-done]');

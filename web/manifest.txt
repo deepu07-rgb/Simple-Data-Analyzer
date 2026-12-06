@@ -96,4 +96,5 @@
 @file js/tasks/49-chat-dashboard.js
 @file js/tasks/57-skills.js
 @file js/tasks/58-skill-clean.js
+@file js/tasks/59-skill-recipes.js
 @file html/90-tail.html
