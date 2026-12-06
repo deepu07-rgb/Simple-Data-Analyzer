@@ -593,5 +593,16 @@
     filteredData = hits.slice().sort(function (x, y) { return x - y; });   // the export reads the visible rows straight away
     try { executeExcelExport(); } finally { filteredData = keep; renderTable(); }
   };
+  // put the rows in a new order (or keep only some of them): order = the old row numbers, in the new order. One Undo step; colours, bold, comments move with their rows.
+  AG.reorder = function (order, why) {
+    if (!grid()) throw new Error('No table is open.');
+    pushUndo(); rekeyRows(order);
+    var old = rawData; rawData = order.map(function (i) { return old[i]; });
+    filteredData = null; try { sortCol = -1; } catch (e) { /* older builds */ }
+    showTable(); try { populatePanelSelects(); } catch (e) { /* panel lists are optional */ }
+    try { autoSave(); } catch (e) { /* storage full is reported by autoSave */ }
+    if (STL.logStep) try { STL.logStep('agent', { en: 'Rearranged the rows', hi: 'पंक्तियाँ नए क्रम में रखीं' }, { en: why || '', hi: why || '' }, {}); } catch (e) { /* the log is optional */ }
+    return { rows: rawData.length };
+  };
   AG.esc = esc;
 })(typeof window !== 'undefined' ? window : globalThis);

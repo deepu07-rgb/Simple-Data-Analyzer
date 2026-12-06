@@ -7,6 +7,7 @@
  *   RANK      "which month had the lowest sales", "top 5 districts by profit"                      -> a ranked list (months included, a number of rows honoured)
  *   COUNT     "how many transactions had payment delay more than 10 days"                          -> a count of the rows that pass a test on a number
  *   ARRANGE   "arrange this file", "one row per employee", "fix the headers"                         -> previews the Clean steps (merged header, one row per record …), runs them on a tap, Undo
+ *   REORDER   "check column F, bring employees with level exactly 10 to the top in alphabetical order" -> previews, moves them to the top (or keeps only them), Undo, Excel / PDF
  *   LOOKUP    "basic pay and pay level of employee ID RJJO200924001769"                              -> the one row with that code, with the fields asked for
  * WHY also goes one level deeper inside the biggest mover, says whether the change is unusual for this file, and keeps the person's own reason as a dashboard note.
  * The figures come from STL.source (55-table-source.js): added up from the rows in a normal file, by the engine over EVERY row in a Large File.
@@ -31,6 +32,8 @@
   var COUNTW = /\b(how\s+many|number\s+of|count|kitne|kitni|kitna)\b|कितने|कितनी|गिनती|संख्या/i;
   var CMP = [[/\b(?:more\s+than|greater\s+than|higher\s+than|above|over|exceed(?:s|ing)?|beyond|bigger\s+than|longer\s+than|at\s+least)\b|से\s*(?:ज़्यादा|ज्यादा|अधिक|ऊपर)/i, '>'], [/\b(?:less\s+than|lower\s+than|below|under|smaller\s+than|shorter\s+than|at\s+most|within)\b|से\s*(?:कम|नीचे)/i, '<']];
   var ARRANGE = /\b(?:one\s+row\s+per|single\s+header|merge\s+(?:the\s+)?headers?|fix\s+(?:the\s+)?(?:headers?|heading|layout|format)|data\s+arrang\w*|excel\s+(?:skill|arrang\w*)|(?:make|set)\s+(?:this|the|my)\s+(?:file|data|sheet|excel)\s+(?:ready|proper|usable|clean|tidy|right))\b|\b(?:arrange|re-?arrange|organi[sz]e|restructure|reshape|re-?format)\s+(?:this|the|my|whole|entire)?\s*(?:whole\s+|entire\s+)?(?:file|data|sheet|excel|table|records?)\b(?!.*\b(?:by|according|ascending|descending|alphabet\w*|order)\b)|(?:फ़?ाइल|डेटा|शीट)\s*(?:को\s*)?(?:व्यवस्थित|सजाओ)|व्यवस्थित\s*करो/i;
+  var ONTOP = /\b(?:on|at|to|in)\s+(?:the\s+)?top\b|\btop\s+of\s+(?:the\s+)?(?:list|sheet|file|table|excel)\b|\b(?:sabse\s+)?(?:upar|uper|oopar|pehle|shuru)\b|ऊपर|सबसे\s+पहले|शुरू\s+में|\bfirst\b/i;
+  var ORDERW = /\b(?:alphabet\w*|a\s*(?:to|-|→)\s*z|sort\w*|arrange\w*|rearrange\w*|re-?order\w*|order)\b|वर्णानुक्रम|क्रम/i;
   var ROWW = /\b(transactions?|rows?|records?|entries|entry|orders?|sales\s+entries|lenden|lines?|cases?|deals?|bills?|invoices?|visits?|trips?|people|persons?)\b|लेनदेन|पंक्ति|रिकॉर्ड|प्रविष्टि|बिल/i;
 
   // ---------------------------------------------------------------- small helpers
@@ -59,6 +62,8 @@
   // ---------------------------------------------------------------- reading the question
   IA.read = function (q, ctx) {
     if (!ctx || !ctx.cat || (ctx.big && ctx.legacy) || !ctx.R || !ctx.R.length) return null;
+    try { var rd = reorderRead(String(q || ''), prep(String(q || ''), ctx), ctx); if (rd) return rd; } catch (e) { /* not a reorder question */ }      // before a row command can take “sort” for its own
+    try { var cr = chartReqRead(String(q || ''), prep(String(q || ''), ctx), ctx); if (cr) return cr; } catch (e) { /* not a chart request */ }      // “column F … level wise”, “column H … 10,000 to 20,000 …”, “column I … male and female … donut”
     if (ARRANGE.test(String(q || '')) && STL.tidyPreview && !/\b(chart|graph|dashboard|column\s+named)\b/i.test(String(q || ''))) return { kind: 'arrange', text: String(q || '') };      // arranging the file, before a row command can take “arrange” for a sort
     try { var pl = STL.agent && STL.agent.read ? STL.agent.read(q, ctx) : null; if (pl && pl.ok && pl.command && !WHY.test(String(q || ''))) return null; } catch (e) { /* the agent decides about row actions: colour, filter, delete … */ }
     var raw = String(q || ''), text = prep(raw, ctx), both = raw + ' ' + text, qw = A.words(text), dcs = K.dateCols(ctx), dc = dcs[0] || null;
@@ -393,6 +398,134 @@
   }
   function C_wire(card) { try { STL.chat.api.wire(card); } catch (e) { /* the buttons still work */ } }
 
+
+  // ---------------------------------------------------------------- a chart of one named column: “number of employees by column F, level wise”, “column H … 10,000 to 20,000, 20,000 to 40,000 …”, “column I … male and female … donut”
+  function indianLess(t) { return t.replace(/\d{1,3}(?:,\d{2,3})+(?!\d)/g, function (m) { return m.replace(/,/g, ''); }); }
+  var PAIR = /(\d+(?:\.\d+)?)\s*(?:to|-|–|—|se|से|and)\s*(\d+(?:\.\d+)?)/gi;
+  function bandEdges(raw) {               // “10000 to 20000, 20000 to 40000, 40000 to 60000 till 180000 to 200000” → 10000, 20000, 40000, 60000, 80000 … 200000 (after “till” the last step goes on)
+    var parts = indianLess(raw).split(/\b(?:till|until|upto|up\s+to|so\s+on|and\s+so\s+on)\b|\.{2,}|…/i), edges = [], used = 0;
+    parts.forEach(function (p, pi) {
+      var m, first = true; PAIR.lastIndex = 0;
+      while ((m = PAIR.exec(p))) {
+        var a = parseFloat(m[1]), b = parseFloat(m[2]); if (!(b > a)) continue; used++;
+        if (!edges.length) { edges.push(a, b); first = false; continue; }
+        var last = edges[edges.length - 1];
+        if (a < last - 1e-9) { first = false; continue; }                                  // overlaps what is already there
+        if (a > last + 1e-9 && first && pi > 0 && edges.length >= 2) { var step = last - edges[edges.length - 2]; for (var v = last + step; v < a - 1e-9; v += step) edges.push(Math.round(v * 1e6) / 1e6); }
+        if (a > edges[edges.length - 1] + 1e-9) edges.push(a);
+        edges.push(b); first = false;
+      }
+    });
+    return used >= 1 && edges.length >= 3 ? edges : null;
+  }
+  function chartReqRead(raw, text, ctx) {
+    var both = raw + ' ' + text;
+    if (/\b(dashboard|make\s+a\s+dashboard)\b|डैशबोर्ड/i.test(raw) || ONTOP.test(both) && ORDERW.test(both)) return null;
+    var lm = /\bcol(?:umn)?\.?\s+([A-Za-z]{1,2})\b/i.exec(raw); if (!lm) return null;
+    var col = colIndex(lm[1]); if (col >= ctx.H.length) return null;
+    var edges = bandEdges(raw), genders = /\bmales?\b|\bfemales?\b|\bman\b|\bwomen\b|पुरुष|पुरूष|महिला/i.test(raw) && /\bfemales?\b|महिला|स्त्री/i.test(raw);
+    var typeW = /\b(donut|doughnut|dognut|donat|dounut)\b/i.exec(raw) ? 'donut' : /\bpie\b/i.test(raw) ? 'pie' : /\bcolumn\s+chart\b|\bvertical\b/i.test(raw) ? 'column' : /\bbar\b/i.test(raw) ? 'bar' : null;
+    var chartish = typeW || /\b(chart|graph|plot|visual|wise|bands?|ranges?|slabs?|brackets?|distribution|breakdown)\b|\b(?:by|per|for\s+each|each)\s+col(?:umn)?\.?\s+[A-Za-z]{1,2}\b|\btop\s+\d+\b/i.test(both) || edges || genders;
+    if (!chartish) return null;
+    var fnm = /\b(average|avg|mean)\b|औसत/i.test(raw) ? 'avg' : /\b(total|sum)\b|कुल/i.test(raw) ? 'sum' : /\b(maximum|max|highest)\b/i.test(raw) ? 'max' : /\b(minimum|min|lowest)\b/i.test(raw) ? 'min' : null;
+    if (fnm && !/\bnumber\s+of\b|\bhow\s+many\b|\bcount\b/i.test(raw)) {                // “average basic pay by column F”, “average column H by column F”: a figure of one column for each value of another
+      var gm = /\b(?:by|per|for\s+each|wise)\s+col(?:umn)?\.?\s+([A-Za-z]{1,2})\b/i.exec(raw); if (!gm) return null;
+      var grp = colIndex(gm[1]), others = []; raw.replace(/\bcol(?:umn)?\.?\s+([A-Za-z]{1,2})\b/gi, function (m0, l0) { var c0 = colIndex(l0); if (c0 !== grp && c0 < ctx.H.length) others.push(c0); return m0; });
+      var ms = others.length ? others[0] : (K.columnsNamed(ctx, text).filter(function (c) { return c.i !== grp && c.numeric !== false; })[0] || {}).i;
+      if (grp < 0 || grp >= ctx.H.length || ms === undefined || ms < 0) return null;
+      var Hh = ctx.H.map(String), fw = { avg: T('Average', 'औसत'), sum: T('Total', 'कुल'), max: T('Highest', 'सबसे ऊँचा'), min: T('Lowest', 'सबसे नीचा') }[fnm];
+      var nat2 = /\b(level|lvl|grade|from\s+(?:the\s+)?(?:start|starting|beginning|first).*(?:end|last))\b/i.test(both) || (ctx.cat[grp] && ctx.cat[grp].vals && ctx.cat[grp].vals.length > 2 && ctx.cat[grp].vals.every(function (v) { return /\d/.test(v); }));
+      var I2 = { intent: 'agg_by', x: grp, y: ms, fn: fnm, conf: 1, conds: [], vals: [], topN: (/\btop\s+(\d{1,2})\b/i.exec(raw) || [])[1] ? +(/\btop\s+(\d{1,2})\b/i.exec(raw))[1] : 0, sort: nat2 ? 'natural' : 'desc' };
+      var t2 = T(fw + ' ' + Hh[ms] + ' by ' + Hh[grp] + ' (column ' + gm[1].toUpperCase() + ')', Hh[grp] + ' के अनुसार ' + fw + ' ' + Hh[ms]); I2._title = t2;
+      return { kind: 'chartreq', I: I2, type: typeW || 'column', title: t2, say: T(fw.toLowerCase() + ' of “' + Hh[ms] + '” for each value of column ' + gm[1].toUpperCase() + ' “' + Hh[grp] + '”', '“' + Hh[ms] + '” का ' + fw + ' हर “' + Hh[grp] + '” के लिए'), text: raw };
+    }
+    if (/\bwhere\b|\bexactly\b/i.test(raw) && !edges) return null;
+    var H = ctx.H.map(String), letter = lm[1].toUpperCase(), who = /\b(employees?|karmachari\w*|karamchari\w*|staff|workers?|people|persons?)\b|कर्मचारी|कार्मिक/i.test(raw), noun = who ? T('employees', 'कर्मचारी') : genders ? T('people', 'लोग') : T('rows', 'पंक्तियाँ');
+    var nat = !!(/\b(level|lvl|grade|from\s+(?:the\s+)?(?:start|starting|beginning|first).*(?:end|last)|serial|sequence|in\s+order)\b/i.test(both) || (!edges && ctx.cat[col] && ctx.cat[col].vals && ctx.cat[col].vals.length > 2 && ctx.cat[col].vals.every(function (v) { return /\d/.test(v); })));
+    var I = { intent: 'count_by', x: col, y: -1, fn: 'count', conf: 1, conds: [], vals: [], topN: (/\btop\s+(\d{1,2})\b/i.exec(raw) || [])[1] ? +(/\btop\s+(\d{1,2})\b/i.exec(raw))[1] : 0, sort: /\b(ascending|lowest\s+first|smallest\s+first)\b/i.test(raw) ? 'asc' : nat ? 'natural' : 'desc' };
+    var title, say;
+    if (edges) {
+      var b = CH.bandsFromEdges(edges); b.strict = true; I._bands = b; I.sort = 'natural';
+      title = T('Number of ' + noun + ' by ' + H[col] + ' (' + b.labels[0].split('–')[0] + ' to ' + b.labels[b.n - 1].split('–')[1] + ')', H[col] + ' के अनुसार ' + noun + ' की संख्या (' + b.labels[0].split('–')[0] + ' से ' + b.labels[b.n - 1].split('–')[1] + ')');
+      say = T('the number of ' + noun + ' in each of the ' + b.n + ' ranges of column ' + letter + ' “' + H[col] + '”: ' + b.labels.slice(0, 3).join(', ') + (b.n > 3 ? ' … ' + b.labels[b.n - 1] : ''), 'कॉलम ' + letter + ' “' + H[col] + '” की ' + b.n + ' श्रेणियों में ' + noun + ' की संख्या');
+    } else {
+      title = T((I.topN ? 'Top ' + I.topN + ': ' : '') + 'Number of ' + noun + ' by ' + H[col] + ' (column ' + letter + ')', H[col] + ' (कॉलम ' + letter + ') के अनुसार ' + noun + ' की संख्या');
+      say = T('the number of ' + noun + ' for each value of column ' + letter + ' “' + H[col] + '”' + (nat ? ', in order from the first to the last' : ''), 'कॉलम ' + letter + ' “' + H[col] + '” के हर मान पर ' + noun + ' की संख्या' + (nat ? ', पहले से आख़िरी क्रम में' : ''));
+    }
+    var type = typeW || (edges || nat ? 'column' : genders ? 'donut' : 'bar');
+    I._title = title;
+    return { kind: 'chartreq', I: I, type: type, title: title, say: say, text: raw };
+  }
+
+  // ---------------------------------------------------------------- bring the rows that match to the top, in A–Z order
+  function colIndex(letters) { var n = 0; String(letters).toUpperCase().split('').forEach(function (ch) { n = n * 26 + (ch.charCodeAt(0) - 64); }); return n - 1; }
+  function valueMatcher(tok) {            // “exactly 10” also finds L10 and L-10 (a pay level), never L100 or L1; “L10” finds only L10
+    var t = String(tok).trim().toLowerCase().replace(/\s+/g, '');
+    var digits = /^\d+$/.test(t) ? String(parseInt(t, 10)) : null, re = digits ? new RegExp('^[a-z]{0,2}[-\\s]?0*' + digits + '$', 'i') : null;
+    return function (v) { var x = String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ''); return x === t || (re ? re.test(x) : false); };
+  }
+  function nameColumn(ctx) {
+    var H = ctx.H.map(String), ok = function (h) { return !/pan\b|father|पिता|पति|spouse|mother|माता|code|कोड/i.test(h); };
+    var en = H.map(function (h, i) { return /\bname\b/i.test(h) && ok(h) ? i : -1; }).filter(function (i) { return i >= 0; });
+    var pref = en.filter(function (i) { return /english/i.test(H[i]); })[0];
+    if (pref !== undefined) return pref; if (en.length) return en[0];
+    var hi = H.map(function (h, i) { return /नाम/.test(h) && ok(h) ? i : -1; }).filter(function (i) { return i >= 0; });
+    return hi.length ? hi[0] : -1;
+  }
+  function reorderRead(raw, text, ctx) {
+    var both = raw + ' ' + text;
+    if (!ONTOP.test(both) || !ORDERW.test(both) && !/\b(only|list)\b/i.test(both)) return null;
+    if (/\b(chart|graph|dashboard|how\s+many|count|average|total)\b|कितने/i.test(both)) return null;
+    // which value: “exactly 10”, “level 10”, “L10”
+    var vm = /(?:exactly|equal(?:s)?(?:\s+to)?|level|lvl|is|=)\s+["'“]?([A-Za-z]{0,2}-?\d{1,4})["'”]?(?![\d\w])/i.exec(raw) || /\b([A-Za-z]-?\d{1,3})\b/.exec(raw);
+    if (!vm) return null; var value = vm[1];
+    // which column: “column F”, or the one named (pay matrix …)
+    var col = -1, lm = /\bcol(?:umn)?\.?\s+([A-Za-z]{1,2})\b/i.exec(raw);
+    if (lm) { col = colIndex(lm[1]); if (col >= ctx.H.length) return { kind: 'ask', say: T('This file has no column ' + lm[1].toUpperCase() + '.', 'इस फ़ाइल में कॉलम ' + lm[1].toUpperCase() + ' नहीं है।'), buttons: [] }; }
+    if (col < 0 && /pay\s*-?\s*matr\w*|matric|metrics?|paymat\w*|मेट्रिक्स|मैट्रिक्स/i.test(both)) col = ctx.H.map(String).findIndex(function (h) { return /मेट्रिक्स|मैट्रिक्स|matrix|metrics|pay\s*level/i.test(h); });
+    if (col < 0) { var qw = A.words(text), hit = ctx.cat.filter(function (c) { return pos(c, qw) < 99; }).sort(function (a, b) { return pos(a, qw) - pos(b, qw); }); if (hit.length) col = hit[0].i; }
+    if (col < 0) return null;
+    return { kind: 'reorder', col: col, value: value, sortCol: nameColumn(ctx), only: /\b(only|sirf|keep\s+only)\b|केवल|सिर्फ़/i.test(raw) && !/\b(top|upar)\b|ऊपर/i.test(raw), text: raw };
+  }
+  function answerReorder(q, ctx, r) {
+    var H = ctx.H, R = ctx.R, test = valueMatcher(r.value), idx = [], vals = {};
+    R.forEach(function (row, i) { var v = row[r.col]; if (test(v)) { idx.push(i); var k = String(v).trim(); vals[k] = (vals[k] || 0) + 1; } });
+    var cn = r.sortCol >= 0 ? H[r.sortCol] : null;
+    if (!idx.length) {
+      var c = {}; R.forEach(function (row) { var k = String(row[r.col] == null ? '' : row[r.col]).trim(); if (k) c[k] = (c[k] || 0) + 1; });
+      var top = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).slice(0, 8);
+      return Promise.resolve(head(T('No row has exactly “' + r.value + '” in “' + H[r.col] + '”', '“' + H[r.col] + '” में ठीक “' + r.value + '” किसी पंक्ति में नहीं')) + say(esc(T('The values in this column are, for example: ', 'इस कॉलम के मान, जैसे: ') + top.join(', ') + '.')));
+    }
+    var cmp = function (a, b) { return String(R[a][r.sortCol] == null ? '' : R[a][r.sortCol]).trim().localeCompare(String(R[b][r.sortCol] == null ? '' : R[b][r.sortCol]).trim(), undefined, { sensitivity: 'base', numeric: true }); };
+    var sorted = idx.slice(); if (r.sortCol >= 0) sorted.sort(function (a, b) { return cmp(a, b) || a - b; });
+    var rest = []; var inSet = {}; idx.forEach(function (i) { inSet[i] = 1; }); R.forEach(function (_, i) { if (!inSet[i]) rest.push(i); });
+    var letter = (function (n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; })(r.col);
+    var vlist = Object.keys(vals).map(function (k) { return '“' + k + '” (' + plain(vals[k]) + ')'; }).join(', ');
+    var sample = sorted.slice(0, 5).map(function (i) { return [String(R[i][r.sortCol >= 0 ? r.sortCol : 0] == null ? '' : R[i][r.sortCol >= 0 ? r.sortCol : 0]), String(R[i][r.col])]; });
+    r._plan = { order: sorted.concat(rest), only: sorted, why: T('Rows with “' + H[r.col] + '” = ' + r.value + ' moved to the top' + (cn ? ', sorted A–Z by “' + cn + '”' : ''), '“' + H[r.col] + '” = ' + r.value + ' वाली पंक्तियाँ ऊपर' + (cn ? ', “' + cn + '” के अनुसार A–Z' : '')) };
+    var html = head(T('Bring the matching rows to the top', 'मेल खाती पंक्तियाँ ऊपर लाएँ')) +
+      '<div class="ch-big">' + esc(plain(idx.length)) + ' <small>' + esc(T('of ' + plain(R.length) + ' rows have exactly ' + r.value + ' in column ' + letter + ' “' + H[r.col] + '”', plain(R.length) + ' में से पंक्तियों में कॉलम ' + letter + ' “' + H[r.col] + '” में ठीक ' + r.value + ' है')) + '</small></div>' +
+      say(esc(T('Matched values: ', 'मिले मान: ') + vlist.replace(/[“”]/g, '"') + T('. “Exactly” means other values such as a longer number are not included.', '। “ठीक” का मतलब है कि दूसरे मान (जैसे लंबी संख्या) शामिल नहीं हैं।'))) +
+      (cn ? say(esc(T('They will be listed A–Z by “' + cn + '” and placed first; the other ' + plain(rest.length) + ' rows follow in their present order.', 'इन्हें “' + cn + '” के अनुसार A–Z क्रम में सबसे ऊपर रखा जाएगा; बाक़ी ' + plain(rest.length) + ' पंक्तियाँ अपने क्रम में नीचे आएँगी।'))) : say(esc(T('I found no name column, so they keep their present order and are placed first.', 'नाम का कॉलम नहीं मिला, इसलिए वे अपने क्रम में सबसे ऊपर रखी जाएँगी।')))) +
+      table([cn || T('First rows', 'पहली पंक्तियाँ'), H[r.col]], sample, ['left', 'left']) +
+      '<div class="ch-acts" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"><button class="tb-btn primary" data-ro-top="1">⬆ ' + esc(T('Move them to the top', 'ऊपर ले आएँ')) + '</button><button class="tb-btn" data-ro-only="1">' + esc(T('Keep only these ' + plain(idx.length) + ' (remove the rest)', 'सिर्फ़ ये ' + plain(idx.length) + ' रखें (बाक़ी हटाएँ)')) + '</button></div><div class="ch-say" data-ro-done></div>';
+    r._after = function (card) {
+      var done = card.querySelector('[data-ro-done]'), acts = card.querySelectorAll('[data-ro-top],[data-ro-only]');
+      function run(order, msg) {
+        var out; try { out = STL.agent.reorder(order, r._plan.why); } catch (e) { done.textContent = e.message; return; }
+        acts.forEach(function (b) { b.disabled = true; });
+        done.innerHTML = '<span class="ch-ok">✔ ' + esc(msg + ' (' + plain(out.rows) + T(' rows now)', ' पंक्तियाँ अब)')) + '</span> <button class="tb-btn" data-ro-undo="1">↶ ' + esc(T('Undo', 'पूर्ववत')) + '</button> <button class="tb-btn" data-ro-xls="1">⬇ Excel</button> <button class="tb-btn" data-ro-pdf="1">⬇ PDF</button>';
+        done.querySelector('[data-ro-undo]').onclick = function () { if (typeof undoAction === 'function') undoAction(); done.innerHTML = '<span class="ch-say">↶ ' + esc(T('Undone: the rows are back in their old order.', 'पूर्ववत: पंक्तियाँ पुराने क्रम में लौट आईं।')) + '</span>'; acts.forEach(function (b) { b.disabled = false; }); };
+        done.querySelector('[data-ro-xls]').onclick = function () { if (typeof executeExcelExport === 'function') executeExcelExport(); };
+        done.querySelector('[data-ro-pdf]').onclick = function () { if (typeof showExportPDFDialog === 'function') showExportPDFDialog(); };
+      }
+      var t = card.querySelector('[data-ro-top]'), o = card.querySelector('[data-ro-only]');
+      if (t) t.onclick = function () { run(r._plan.order, T('Done: matching rows are at the top', 'हो गया: मेल खाती पंक्तियाँ ऊपर हैं')); };
+      if (o) o.onclick = function () { run(r._plan.only, T('Done: only the matching rows are kept', 'हो गया: सिर्फ़ मेल खाती पंक्तियाँ रखीं')); };
+    };
+    return Promise.resolve(html + used(ctx, R.length, [r.col].concat(r.sortCol >= 0 ? [r.sortCol] : [])));
+  }
+
   function answerCount(q, ctx, r) {
     var S = STL.source(ctx), cond = [{ col: r.col, op: r.op === '>' ? 'gt' : 'lt', value: r.value }], gcs = groupCols(ctx);
     return Promise.all([S.count(cond), S.count([]), S.total(r.col, 'sum')]).then(function (x) {
@@ -462,6 +595,8 @@
     else if (r.kind === 'countwhere') work = answerCount(q, ctx, r);
     else if (r.kind === 'lookup') work = answerLookup(q, ctx, r);
     else if (r.kind === 'arrange') work = answerArrange(q, ctx, r);
+    else if (r.kind === 'chartreq') { C.last = { q: r.title, nq: r.title, res: r.I }; return C.api.draw(ctx, r.I, { res: { say: r.say } }, r.title, r.type); }
+    else if (r.kind === 'reorder') work = answerReorder(q, ctx, r);
     else work = answerBrief(q, ctx);
     return work.then(function (html) { var card = C.api.addCard(title || q, html); C.api.wire(card); if (r._after) r._after(card); }, function (e) { var card = C.api.addCard(title || q, '<div class="big-err">' + esc(e && e.message || String(e)) + '</div>'); C.api.wire(card); });
   };

@@ -42,7 +42,7 @@
       return p.then(function () {
         C.lastOut = null;
         return C.api.answer(q, ctx).then(function () {
-          if (C.lastOut && C.lastOut.type !== 'table') { pinLast(nice(q)); done.push(q); } else failed.push(q);
+          if (C.lastOut && C.lastOut.type !== 'table') { pinLast(C.lastOut.title || nice(q)); done.push(q); } else failed.push(q);
         }).catch(function () { failed.push(q); });
       });
     }, Promise.resolve()).then(function () { return { done: done, failed: failed }; });
@@ -98,8 +98,9 @@
   }
   // ---- headline tiles by sentence
   function addTile(ctx, s) {
+    var s0 = s;                                                                                       // the words as typed: the file's-own-language rewrite below may turn “share” or “employees” into Hindi words
     try { if (/[a-z]/i.test(s) && STL.hindi && STL.hindi.hinglish && ctx.cat) { var hg = STL.hindi.hinglish(s, ctx.H, ctx.cat); if (hg && hg.q) s = hg.q; } } catch (e) { /* the sentence is used as typed */ }   // “kul bikri ko headline mein jodo”: the file's own Hindi words
-    var P = STL.dashPlan, fn = /\b(distinct|unique|different)\b/i.test(s) ? 'distinct' : /\b(share|percent|percentage|proportion|%)\b/i.test(s) ? 'pct' : /\bmedian\b|माध्यिका/i.test(s) ? 'median' : /\b(average|avg|mean|ausat)\b|औसत/i.test(s) ? 'avg' : /\b(total|sum|kul)\b|कुल|योग/i.test(s) ? 'sum' : /\b(how many|number of|count|rows)\b/i.test(s) ? 'count' : null;
+    var P = STL.dashPlan, sx = s0 + ' ' + s, fn = /\b(distinct|unique|different)\b/i.test(sx) ? 'distinct' : /\b(share|percent|percentage|proportion|%)\b/i.test(sx) ? 'pct' : /\bmedian\b|माध्यिका/i.test(sx) ? 'median' : /\b(average|avg|mean|ausat)\b|औसत/i.test(sx) ? 'avg' : /\b(total|sum|kul)\b|कुल|योग/i.test(sx) && !/\b(how many|number of|count)\b/i.test(sx) ? 'sum' : /\b(how many|number of|count|rows)\b/i.test(sx) ? 'count' : /\b(total|sum|kul)\b|कुल|योग/i.test(sx) ? 'sum' : null;
     var rgq = STL.ratioGrowth ? STL.ratioGrowth.read(s, ctx) : null;                  // “profit margin”, “sales growth from January to December” are headline numbers of their own
     if (rgq && !rgq.by) {
       var rt = rgq.kind === 'ratio' ? { fn: 'ratio', col: rgq.num, col2: rgq.den, label: (rgq.margin ? (/[ऀ-ॿ]/.test(ctx.H[rgq.num]) ? 'कुल लाभ मार्जिन' : 'Overall profit margin') : ctx.H[rgq.num] + T(' as % of ', ' का % ') + ctx.H[rgq.den]) } : { fn: 'growth', col: rgq.y, tcol: rgq.t, from: rgq.from, to: rgq.to, label: /[ऀ-ॿ]/.test(ctx.H[rgq.y]) ? ctx.H[rgq.y] + ' में वृद्धि' : 'Growth in ' + ctx.H[rgq.y] };
@@ -108,9 +109,9 @@
       D().addTile(rt); say(T('Dashboard', 'डैशबोर्ड'), '<div class="ch-ok" style="align-self:auto">✔ ' + esc(T('Added the headline number “' + rt.label + '”.', 'मुख्य संख्या “' + rt.label + '” जुड़ी।')) + '</div>', openBtn()); return Promise.resolve();
     }
     var vals = P.findValues(ctx, s), meas = P.findCols(ctx, s, function (c) { return c.measure; })[0], any = P.findCols(ctx, s, function (c) { return !c.measure && c.p && !c.p.date; })[0];
-    var t = null, tx = T;
-    if (fn === 'pct' && vals[0]) t = { fn: 'pct', cond: { col: vals[0].col, value: vals[0].value }, label: vals[0].value + T(' — share of rows', ' — पंक्तियों का हिस्सा') };
-    else if (fn === 'count' || (!fn && !meas && vals[0])) t = vals[0] ? { fn: 'count', cond: { col: vals[0].col, value: vals[0].value }, label: T('Rows: ', 'पंक्तियाँ: ') + vals[0].value } : { fn: 'count', label: T('Rows', 'पंक्तियाँ') };
+    var t = null, tx = T; if (fn === 'count' && meas && /\btotal\s+number\s+of\b/i.test(sx) && !vals[0] && meas.p && !(meas.p.date)) fn = 'sum';      // “total number of passengers” where passengers is a column of numbers: its total
+    if (fn === 'pct' && vals[0]) t = { fn: 'pct', cond: { col: vals[0].col, value: vals[0].value }, label: vals[0].value + (/\b(employees?|karmachari\w*|staff|workers?|people)\b|कर्मचारी|कार्मिक/i.test(sx) ? T(' — share of employees', ' — कर्मचारियों का हिस्सा') : T(' — share of rows', ' — पंक्तियों का हिस्सा'))};
+    else if (fn === 'count' || (!fn && !meas && vals[0])) { var ppl = /\b(employees?|karmachari\w*|staff|workers?|people)\b|कर्मचारी|कार्मिक/i.test(sx); t = vals[0] ? { fn: 'count', cond: { col: vals[0].col, value: vals[0].value }, label: (ppl ? T('Employees: ', 'कर्मचारी: ') : T('Rows: ', 'पंक्तियाँ: ')) + vals[0].value } : { fn: 'count', label: ppl ? T('Employees (total)', 'कर्मचारी (कुल)') : T('Rows', 'पंक्तियाँ') }; }
     else if (fn === 'distinct' && (any || meas)) { var dc = (any || meas); t = { fn: 'distinct', col: dc.i, label: T('Different ', 'अलग ') + dc.name }; }
     else if (meas) { var f2 = fn || (meas.p && STL.charts.fnFor(meas.p) === 'avg' ? 'avg' : 'sum'); t = { fn: f2, col: meas.i, label: (/[ऀ-ॿ]/.test(meas.name) ? (f2 === 'avg' ? 'औसत ' : f2 === 'median' ? 'माध्यिका ' : 'कुल ') : (f2 === 'avg' ? 'Average ' : f2 === 'median' ? 'Median ' : 'Total ')) + meas.name }; if (vals[0]) { t.cond = { col: vals[0].col, value: vals[0].value }; t.label += ' (' + vals[0].value + ')'; } }
     if (!t) { say(T('Dashboard', 'डैशबोर्ड'), '<div>' + esc(T('I could not tell which number you want as a headline. Try: “add average tip amount as a headline number”, “add the share of Cash as a headline number”, “add the number of rows as a headline”.', 'मैं समझ नहीं पाया कौन-सी संख्या चाहिए। जैसे: “add average tip amount as a headline number”, “add the share of Cash as a headline number”।')) + '</div>'); return Promise.resolve(); }
@@ -230,12 +231,17 @@
       var tail = (/\b(?:dash\s?board|board)\b\s*(?:with|of|showing|containing|that shows|which shows|for|on|about|:|-)?\s*(.*)$/i.exec(s) || [])[1] || '';
       var pre = (/\b(?:make|build|create|prepare|design|generate|draw)\s+(?:me\s+|us\s+)?(?:a|an|the)?\s*(.*?)\s*\b(?:dash\s?board|board)\b/i.exec(s) || [])[1] || '';
       tail = tail.replace(/^(with|of|showing|containing|that shows|which shows|for|on|about|:|-)\s+/i, '').trim();
+      var BL = [];                                                                                   // “10,000 to 20,000, 20,000 to 40,000 … till 1,80,000 to 2,00,000” is ONE chart (number bands), not several
+      tail = tail.replace(/(\d)(?:,(?=\d{2,3}(?!\d)))+/g, function (m0, d0) { return m0.replace(/,/g, ''); });
+      var PR = '\\d+(?:\\.\\d+)?\\s*(?:to|-|–|—|se|से)\\s*\\d+(?:\\.\\d+)?';
+      tail = tail.replace(new RegExp(PR + '(?:\\s*(?:[,;]|and|then|till|until|upto|up to|\\.{2,}|…)*\\s*' + PR + ')+', 'gi'), function (m0) { BL.push(m0); return ' \u0001' + (BL.length - 1) + '\u0001 '; });
+      var unBL = function (x) { return x.replace(/\u0001(\d+)\u0001/g, function (m0, i0) { return BL[+i0]; }).replace(/\s+/g, ' ').trim(); };
       var chartish = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare)\b|\b(total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top)\b|के अनुसार|अनुसार|कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम|प्रवृत्ति|रुझान|हिस्सा|वितरण/i;
       var listy = tail && chartish.test(tail);
       var focus = (listy ? '' : tail) || pre; focus = focus.replace(/^(the best|best|suggested|good|some|a few|me|us|it|please|automatically|quickly|from this file|of this file|for this file|from this data|for this data|for me|now|new|full|complete|whole)\b[\s,]*/i, '').trim();
-      var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+|\s+तथा\s+|\s+और\s+(?=(?:कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम)(?:\s|$))/i).map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 3; }) : [];
+      var qs = listy ? tail.split(/\s*[;,]\s*|\s+\band\b\s+|\s+\bplus\b\s+|\s+\balso\b\s+|\s+\bthen\b\s+|\s+\bafter\s+that\b\s+|\s+\bnext\b\s+|\s+\banother\s+(?:chart|graph|card)\b\s*|\s+तथा\s+|\s+और\s+(?=(?:कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम)(?:\s|$))/i).map(unBL).filter(function (x) { return x.length >= 3; }) : [];
       // “… by payment type and weekday, average fare by rate code”: a piece that is not a chart of its own (no “by / per / total / trips…”) belongs to the one before it
-      var own = /\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b|के अनुसार|अनुसार|कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम|प्रवृत्ति|रुझान|हिस्सा|वितरण|पाई|बार|लाइन/i;
+      var own = /\bcol(?:umn)?\.?\s+[A-Za-z]\b|\b(by|per|over|vs|versus|against|trend|distribution|share|split|breakdown|compare|total|sum|average|avg|mean|median|number of|count|how many|highest|lowest|top|trips?|rows?|pie|bar|column|line|heat\s?map|scatter|histogram|donut|treemap)\b|के अनुसार|अनुसार|कुल|औसत|मध्यिका|संख्या|कितने|सर्वाधिक|न्यूनतम|प्रवृत्ति|रुझान|हिस्सा|वितरण|पाई|बार|लाइन/i;
       // Hindi: “जिले के अनुसार कुल राशि और औसत मात्रा” — the second chart has no “के अनुसार” of its own, so it takes the group of the one before
       var hiGroup = '';
       qs = qs.map(function (x) {

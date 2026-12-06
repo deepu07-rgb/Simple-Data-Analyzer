@@ -4,7 +4,7 @@
  * without it this script says SKIP and exits 0.
  *   REAL_DIR=<folder holding the xlsx> BASE=http://127.0.0.1:5000 node tests/real_files/employee.real.js
  * Worked out independently from the file: 3,544 employees; the employee RJJO200924001769 has level L10, grade pay 3,600, basic pay 36,900;
- * 588 employees are at level L10; 257 have a basic pay above 55,000.
+ * 588 employees are at level L10 (and come first, A–Z by name, when asked to); 257 have a basic pay above 55,000.
  */
 const { chromium } = require('playwright'); const fs = require('fs');
 const d = process.env.REAL_DIR; if (!d) { console.log('SKIP: set REAL_DIR to the folder with employee-data-ddo-wise.xlsx'); process.exit(0); }
@@ -32,6 +32,11 @@ let failures = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/\b588 employees/.test(q2), 'Q2: 588 employees at level L10', q2);
   const q3 = await ask('kult kitne karmachari hae jinki basic salar 55000 se jyada hae');
   ok(/\b257\b.*of 3,544 employees/.test(q3), 'Q3: 257 of 3,544 employees have a basic pay above 55,000', q3);
+  const q4 = await ask('check column F where the paymatrix is mentioned i want only those employees list on the top and that too in alphabetical order who have Paymatric Level exactly 10 rearrange the excel so that i can download it in pdf or excel again');
+  ok(/\b588 of 3,544 rows have exactly 10 in column F/.test(q4), 'column F, level exactly 10 → 588 rows found', q4);
+  await page.click('[data-ro-top]'); await page.waitForTimeout(2500);
+  const mv = await page.evaluate(() => { const top = rawData.slice(0, 588); const nm = top.map(r => r[2]); return { allL10: top.every(r => r[5] === 'L10'), next: rawData[588][5], alpha: JSON.stringify(nm) === JSON.stringify(nm.slice().sort((a, z) => a.localeCompare(z, undefined, { sensitivity: 'base', numeric: true }))), rows: rawData.length }; });
+  ok(mv.allL10 && mv.next !== 'L10' && mv.alpha && mv.rows === 3544, '588 L10 employees first, A–Z by name, 3,544 rows kept', mv);
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await b.close(); console.log(failures ? failures + ' FAILED' : 'ALL PASSED'); process.exit(failures ? 1 : 0);
 })();
