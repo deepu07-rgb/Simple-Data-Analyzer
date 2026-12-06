@@ -120,16 +120,31 @@
   function read(q, ctx) {
     if (busy || !ctx || !ctx.H || !ctx.R || ctx.big || !ctx.R.length) return null;
     var raw = String(q || '').trim(); if (raw.length < 4 || raw.length > 220) return null;
+    // a column named by its letter (“column G”) is for the general reader; so is anything the skill below does not cover
+    if (/\bcolumn\s+[a-z]\b|\bcol(?:umn)?\s*[a-z]\d*\b(?=\s*[:,])/i.test(raw)) return null;
     var t = P.norm(raw), vals = valuesIn(ctx, raw); genderWords(ctx, t, vals);
     var many = /\bhowmany\b/.test(t), dir = /\bhighest\b/.test(t) ? 'high' : /\blowest\b/.test(t) ? 'low' : '', people = /\bemployees\b/.test(t), who = /\bwhich\b/.test(t);
     var Nm = /\b(?:top|bottom|first|last|highest|lowest|oldest|newest)\s+(\d{1,2})\b/.exec(t) || /\b(?:oldest|newest)\s+(\d{1,2})\b/.exec(t) || /\b(\d{1,2})\s+(?:oldest|newest)?\s*employees\b/.exec(t) || /\b(\d{1,2})\s+(?:oldest|newest)\b/.exec(t), N = Nm ? Math.min(50, +Nm[1]) : 0;
     var sal = P.salaryCol(ctx), saidSalary = /\bsalary\b/.test(t) || (sal >= 0 && new RegExp('\\b' + String(ctx.H[sal]).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(t)), grp = groupIn(ctx, t);
     var yearM = /\b((?:19|20)\d{2})\b/.exec(raw), dcol = dateCol(ctx), earn = /\b(?:earn|earns|earning|earned|kama|kamate|kamata|kamati|kamane)\b/.test(t);
 
+    var chartish = CHARTW.test(raw);
     // a report: the dashboard, to be saved as a PDF
     if (/\breport\b/.test(t) && !/:/.test(raw) && /\b(?:make|prepare|create|generate|banao|bana\s+do|banaiye|chahiye|ek)\b|^\s*report\s*$/i.test(raw) && !/\b(?:monthly|month|weekly)\b/i.test(raw) && ctx.R.length >= 2) return { kind: 'report' };
     // “ek dashboard banao” / “dashboard banao district aur pay level ke saath”
     if (/\bdash\s?board\b/i.test(raw) && /\b(?:banao|bana\s+do|banaiye|dikhao|dikhaiye|chahiye|taiyar|tayyar)\b|ek\s+dashboard/i.test(raw)) { var im = /dash\s?board\s*(?:banao|bana\s+do|banaiye)?\s*(.+?)\s+ke\s+s(?:aath|ath)\b/i.exec(raw); return { kind: 'dashboard', items: im ? im[1] : '' }; }
+
+    // a chart of ONE column
+    if (chartish) {
+      var rest = ' ' + raw.toLowerCase().replace(/[?!।,.]+/g, ' ') + ' ';
+      rest = rest.replace(/\b(?:pie|donut|doughnut|bar|column|line|area|stacked|horizontal|vertical|chart|charts|graph|graphs|plot|diagram|make|draw|create|show|give|build|prepare|generate|banao|bana\s+do|banaiye|dikhao|dikhaiye|chahiye|please|mujhe|me|a|an|the|of|for|ka|ki|ke|ko|wise|by|distribution|breakdown)\b|पाई|चार्ट|ग्राफ़|ग्राफ|का|की|के|बनाओ|दिखाओ/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (rest.length >= 2) {
+        var ci = -1; ctx.H.forEach(function (h, i) { if (String(h).toLowerCase().trim() === rest) ci = i; });
+        if (ci < 0) { var tt = P.norm(rest); ['district', 'designation', 'level', 'gender'].forEach(function (k) { if (ci < 0 && tt === k) ci = findKind(ctx, k); }); }
+        if (ci >= 0) { var ty = 'bar'; TYPEW.some(function (x) { if (x[0].test(raw)) { ty = x[1]; return true; } return false; }); return { kind: 'colchart', col: ci, type: ty }; }
+      }
+    }
+    if (chartish) return null;                       // any other sentence about a chart or graph is the general reader’s
 
     // “how is my data?”, “is there any empty row?”
     if (/\b(?:data|file)\b.*\b(?:kaisa|kaisi|theek|thik|sahi|ok|okay|good)\b|\bhow\s+is\s+(?:my|the)\s+(?:data|file)\b/i.test(raw) && !Object.keys(vals).length) return { kind: 'ask', say: 'A first look at this data' };
@@ -150,7 +165,7 @@
     if ((saidSalary || earn) && /\b(?:female|male)\b/.test(t) && /\b(?:less|lower|kam|zyada|more|higher|jyada|paid|milta|milte|milti|earn|earns|equal|barabar|fair|unfair|gap|difference|farak|discrimination)\b/.test(t) && !/\b(?:average|total|sum|howmany|each|every)\b/.test(t) && findKind(ctx, 'gender') >= 0 && !N) return { kind: 'gap' };
     // “kitne karmachari 40000 se kam kama rahe hain”: a number said against pay, no column named
     var otherNum = ctx.H.some(function (h, i) { return i !== sal && numCol(ctx, i) && h.length >= 3 && new RegExp('(^|[^a-z0-9])' + String(h).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])').test(raw.toLowerCase()); });
-    var lowS = raw.toLowerCase(), cm = sal >= 0 && people && !otherNum && ((!saidSalary && (many || who || earn)) || (saidSalary && who && !many)) ? (/(?:^|\s)(\d[\d,]*)\s+(?:se\s+)?(?:(kam|neeche|niche|less|lower|below|under)|(zyada|jyada|upar|uper|above|over|more|higher|adhik))\b/i.exec(lowS) || /\b(?:(below|under|less\s+than|lower\s+than)|(above|over|more\s+than|higher\s+than|at\s+least))\s+(\d[\d,]*)/i.exec(lowS)) : null;
+    var lowS = raw.toLowerCase(), payWord = /\b(?:basic|pay|salar\w*|salry|vetan|tankh\w*|wage\w*|income)\b|वेतन|मूल/i.test(raw), cm = sal >= 0 && people && !otherNum && (earn || who || !payWord) && ((!saidSalary && (many || who || earn)) || (saidSalary && who && !many)) ? (/(?:^|\s)(\d[\d,]*)\s+(?:se\s+)?(?:(kam|neeche|niche|less|lower|below|under)|(zyada|jyada|upar|uper|above|over|more|higher|adhik))\b/i.exec(lowS) || /\b(?:(below|under|less\s+than|lower\s+than)|(above|over|more\s+than|higher\s+than|at\s+least))\s+(\d[\d,]*)/i.exec(lowS)) : null;
     if (cm && +/(\d[\d,]*)/.exec(cm[0])[1].replace(/,/g, '') >= 1000) { var nums = /(\d[\d,]*)/.exec(cm[0])[1].replace(/,/g, ''); return { kind: 'cmp', sal: sal, op: (cm[2] || (cm[1] && /^(?:below|under|less|lower)/.test(cm[1]) ? 'x' : '')) ? 'lt' : 'gt', value: +nums, vals: vals }; }
     // sort in Hinglish: “naam ke hisab se A se Z sort karo”
     var sm = /^(.+?)\s+(?:ke\s+)?(?:hisab|hisaab|anusar|wise)\s+(?:se\s+)?(.*?)\bsort\b|^sort\b.*?\b(?:by|ke\s+hisab\s+se)\s+(.+)$/i.exec(raw);
@@ -172,7 +187,11 @@
     // who / top N / bottom N by pay
     if (sal >= 0 && saidSalary && dir && !/\b(?:each|every|wise|average|total|sum)\b/.test(t) && !(many && !N) && ((N && (people || grp < 0)) || (who && grp < 0))) return { kind: 'people', dir: dir, n: N || 1, sal: sal, vals: vals };
     // which district / designation … has the most or fewest people
-    if (who && grp >= 0 && dir && !saidSalary && !/\b(?:average|total|sum|salary)\b/.test(t) && (people || many || !N)) return { kind: 'group', dir: dir, grp: grp, vals: vals };
+    if (who && grp >= 0 && dir && !saidSalary && !/\b(?:average|total|sum|salary)\b/.test(t) && (people || many || !N)) {
+      var gh = String(ctx.H[grp]).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), left = t.replace(new RegExp('\\b' + gh + '\\b', 'g'), ' ').replace(/\b(?:which|highest|lowest|employees|howmany|district|designation|level|gender|the|has|have|in|of|by|each|are|there|most|fewest|least|rows|row|records|entries|number|count|a|an|file|data|is|biggest|largest|smallest|only|and|aur|ke|ki|ka|me|mein|hisab|se|wise|female|male)\b/g, ' ');
+      Object.keys(vals).forEach(function (k) { vals[k].forEach(function (v) { left = left.replace(new RegExp('(^|[^a-z0-9])' + String(v).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])', 'g'), ' '); }); });
+      if (left.replace(/[^a-zऀ-ॿ]+/g, ' ').trim() === '') return { kind: 'group', dir: dir, grp: grp, vals: vals };   // a measure we do not know (sales, transactions) is the general reader’s
+    }
 
     // a ratio of two values: “female aur male ka ratio”, “ratio of SI to ASI”
     var rk = Object.keys(vals).filter(function (k) { return vals[k].length >= 2; });
@@ -182,16 +201,6 @@
     var vk = Object.keys(vals), multi = vk.filter(function (k) { return vals[k].length >= 2; });
     if (many && multi.length === 1 && vk.length === 1 && !/\b(?:average|total|sum|salary)\b/.test(t)) return { kind: 'multi', col: +multi[0], values: vals[multi[0]] };
 
-    // a chart of ONE column
-    if (CHARTW.test(raw)) {
-      var rest = ' ' + raw.toLowerCase().replace(/[?!।,.]+/g, ' ') + ' ';
-      rest = rest.replace(/\b(?:pie|donut|doughnut|bar|column|line|area|stacked|horizontal|vertical|chart|charts|graph|graphs|plot|diagram|make|draw|create|show|give|build|prepare|generate|banao|bana\s+do|banaiye|dikhao|dikhaiye|chahiye|please|mujhe|me|a|an|the|of|for|ka|ki|ke|ko|wise|by|distribution|breakdown)\b|पाई|चार्ट|ग्राफ़|ग्राफ|का|की|के|बनाओ|दिखाओ/gi, ' ').replace(/\s+/g, ' ').trim();
-      if (rest.length >= 2) {
-        var ci = -1; ctx.H.forEach(function (h, i) { if (String(h).toLowerCase().trim() === rest) ci = i; });
-        if (ci < 0) { var tt = P.norm(rest); ['district', 'designation', 'level', 'gender'].forEach(function (k) { if (ci < 0 && tt === k) ci = findKind(ctx, k); }); }
-        if (ci >= 0) { var ty = 'bar'; TYPEW.some(function (x) { if (x[0].test(raw)) { ty = x[1]; return true; } return false; }); return { kind: 'colchart', col: ci, type: ty }; }
-      }
-    }
     return null;
   }
 
