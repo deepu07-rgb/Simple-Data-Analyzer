@@ -118,6 +118,7 @@
   var COMMON = /^(t;iqj|vtesj|ftyk|jkf'k|uke|;kstuk|fLFkfr|Lohd`r|yafcr|fujLr|efgyk|iq#"k|dqy|vkSj|gS|esa|dk|dh|ds|dks|ls|ij|vk;q|o"kZ|fnukad|ekg|dj|djks|fn\[kkvks|crkvks)$/;
   // letters of typed Kruti Dev: "k" (ा) is very common and real vowels are rare; English is the opposite
   function stats(t) {
+    t = String(t).replace(/\b[A-Za-z]{2,}(?:\/[A-Za-z]{2,})+\b/g, function (m) { return m.split('/').every(function (p) { return /^(?:[A-Z][a-z]+|[A-Z]+|[a-z]+)$/.test(p) && /[aeiouAEIOU]/.test(p); }) ? m.replace(/\//g, ' ') : m; });      // “Yes/No”, “Male/Female”, “Urban/Rural” are English, not a font
     var L = t.replace(/[^A-Za-z]/g, ''), n = L.length || 1;
     return { n: L.length, k: (L.match(/k/g) || []).length / n, vow: (L.match(/[aeiouAEIOU]/g) || []).length / n,
       punct: (t.match(/[A-Za-z][;\[\]{}|`~/=+'"][A-Za-z]|[A-Za-z][;\[\]{}|`~/=+]|\.k/g) || []).length,

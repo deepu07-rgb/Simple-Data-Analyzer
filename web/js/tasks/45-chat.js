@@ -323,9 +323,10 @@
             '<div class="ch-acts">' + chip(T('By group', 'समूह के अनुसार'), rateByQ(ctx, I)) + '</div>';
           if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown(); return;
         }
-        var head = I.intent === 'count' ? fmt(r.value) + T(' rows', ' पंक्तियाँ') + (r.total ? ' <small>(' + (Math.round(r.value / r.total * 1000) / 10) + '% ' + T('of ', '/ ') + fmt(r.total) + ')</small>' : '')
+        var who = /\b(employees?|karmachari\w*|karamchari\w*|staff|workers?)\b|कर्मचारी|कार्मिक/i.test(String(title || '')) ? [T(' employees', ' कर्मचारी'), T('Number of employees (one per row)', 'कर्मचारियों की संख्या (हर पंक्ति एक कर्मचारी)')] : null;      // asked about people: the rows are the people
+        var head = I.intent === 'count' ? fmt(r.value) + (who ? who[0] : T(' rows', ' पंक्तियाँ')) + (r.total ? ' <small>(' + (Math.round(r.value / r.total * 1000) / 10) + '% ' + T('of ', '/ ') + fmt(r.total) + ')</small>' : '')
           : I.intent === 'distinct' ? fmt(r.value) + T(' different values', ' अलग-अलग मान') : num2(r.value);
-        var lab = I.intent === 'count' ? T('Number of rows', 'पंक्तियों की संख्या') : I.intent === 'distinct' ? T('Different values of “' + ctx.H[I.y] + '”', '“' + ctx.H[I.y] + '” के अलग-अलग मान') : fnWord(I.fn) + ' — ' + ctx.H[I.y];
+        var lab = I.intent === 'count' ? (who ? who[1] : T('Number of rows', 'पंक्तियों की संख्या')) : I.intent === 'distinct' ? T('Different values of “' + ctx.H[I.y] + '”', '“' + ctx.H[I.y] + '” के अलग-अलग मान') : fnWord(I.fn) + ' — ' + ctx.H[I.y];
         card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="ch-head-line">' + esc(lab) + '</div><div class="ch-big">' + head + '</div>' + usedLine(ctx, r.n, r.conds, I.intent === 'count' ? [] : [I.y]) +
           '<div class="ch-acts">' + (I.intent === 'agg' ? chip(T('By group', 'समूह के अनुसार'), byGroupQ(ctx, I)) : '') + '</div>';
         if (STL.dl && STL.dl.attach) STL.dl.attach(card, title); wire(card); scrollDown();

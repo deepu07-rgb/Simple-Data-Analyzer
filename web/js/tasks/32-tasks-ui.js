@@ -162,6 +162,25 @@
     };
   }
 
+  // the same fixes as the Clean dialog, without the dialog: what would change (preview), and doing it in one go (one Undo step, one line in the steps log).
+  // Used by the chat's "arrange this file" skill; only the steps that are safe to run unasked (auto) are applied.
+  STL.tidyPreview = function () {
+    if (window.BIG && BIG.active) return { ok: false, big: true };
+    if (!hasData()) return { ok: false, empty: true };
+    var grid = F.prepare(headers, rawData), res = F.analyze(grid);
+    return { ok: true, steps: res.steps, auto: res.steps.filter(function (x) { return x.auto; }), before: { rows: rawData.length, cols: headers.length }, after: { rows: res.rows, cols: res.cols } };
+  };
+  STL.tidyNow = function (ids) {
+    var pv = STL.tidyPreview(); if (!pv.ok) return pv;
+    var use = ids && ids.length ? ids : pv.auto.map(function (x) { return x.id; });
+    if (!use.length) return { ok: true, none: true, before: pv.before, after: pv.before, applied: [] };
+    var out = F.apply(F.prepare(headers, rawData), use);
+    loadGrid(out.grid);
+    var names = out.applied.map(function (a) { var st = pv.steps.filter(function (x) { return x.id === a.id; })[0]; return st ? st.title : null; }).filter(Boolean);
+    STL.logStep('fix', { en: 'Arranged the file', hi: 'फ़ाइल व्यवस्थित की' }, { en: names.map(function (n) { return n.en; }).join('; '), hi: names.map(function (n) { return n.hi; }).join('; ') }, { ids: out.applied.map(function (a) { return a.id; }) });
+    return { ok: true, before: pv.before, after: { rows: out.grid.length - 1, cols: out.grid[0].length }, applied: out.applied, names: names };
+  };
+
   // ---- "this file needs tidying" banner after import
   function hideBanner() { var b = $('fixBanner'); if (b) b.style.display = 'none'; }
   function showBanner(steps) {

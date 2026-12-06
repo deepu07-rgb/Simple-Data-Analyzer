@@ -9,6 +9,7 @@
  *   months(t, y, fn, conds)             -> { keys, v, n } by calendar month of the date column t, oldest first
  *   monthGroups(t, g, y, fn, conds)     -> { keys, groups: [{ k, v: { '2025-03': 12.5, ... }, n }] }
  *   multi(conds, [{col, fn}])           -> { n, v: [...] }  several figures over the same rows in one go
+ *   find(value, cols)                   -> [{ col, row }]   the rows (up to 5) where one of the columns holds exactly this value (an employee ID, a file number)
  *
  * conds: [{ col, op: 'ieq' | 'gt' | 'lt', value }]  (ieq = same text, capitals and spaces around it ignored)
  * In a normal file the figures are added up from the rows in the browser; in a Large File the engine adds them up over EVERY row.
@@ -48,7 +49,14 @@
         var RR = keep(R, conds), G = byKey(RR, function (rd) { return text(rd[g]); }), keys = byKey(RR, function (rd) { return monthKey(rd[t]); }).order.slice().sort();
         return P({ keys: keys, groups: G.order.map(function (k) { var M = byKey(G.m[k], function (rd) { return monthKey(rd[t]); }), v = {}; M.order.forEach(function (mk) { v[mk] = agg(M.m[mk], y, fn); }); return { k: k, v: v, n: G.m[k].length }; }) });
       },
-      multi: function (conds, ms) { var rows = keep(R, conds); return P({ n: rows.length, v: ms.map(function (m) { return agg(rows, m.col, m.fn); }) }); }
+      multi: function (conds, ms) { var rows = keep(R, conds); return P({ n: rows.length, v: ms.map(function (m) { return agg(rows, m.col, m.fn); }) }); },
+      find: function (value, cols) {
+        var v = text(value).toLowerCase(), hits = [], w = ctx.H.length, list = cols && cols.length ? cols : null;
+        for (var ri = 0; ri < R.length && hits.length < 5; ri++) {
+          for (var k = 0; k < (list ? list.length : w); k++) { var c = list ? list[k] : k; if (text(R[ri][c]).toLowerCase() === v) { hits.push({ col: c, row: R[ri].slice(0, w) }); break; } }
+        }
+        return P(hits);
+      }
     };
   }
 
@@ -93,6 +101,15 @@
           });
           return { keys: Object.keys(keys).sort(), groups: order.map(function (k) { return G[k]; }) };
         });
+      },
+      find: function (value, cols) {      // the first column (of the likely ID columns) that holds this exact value, with up to 5 of its rows
+        var list = (cols && cols.length ? cols : ctx.H.map(function (_, i) { return i; })).slice(0, 8), out = [];
+        return list.reduce(function (p, c) {
+          return p.then(function () {
+            if (out.length) return null;
+            return BC.api('/api/engine/' + B.ds + '/rows', { offset: 0, limit: 5, count: true, filters: [{ col: c, op: 'ieq', value: value }] }).then(function (r) { (r.rows || []).forEach(function (row) { out.push({ col: c, row: row.slice(0, ctx.H.length).map(function (x) { return x === null || x === undefined ? '' : x; }) }); }); });
+          });
+        }, Promise.resolve()).then(function () { return out; });
       },
       multi: function (conds, ms) {
         var cols = ms.map(function (m) { return measure(m.col, m.fn); }).slice(0, 6);
