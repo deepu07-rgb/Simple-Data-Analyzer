@@ -272,7 +272,7 @@
     }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
-  C.api = { answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); }, draw: function (ctx, I, u, title, type) { return drawGrouped(ctx, I, u, title, type); } };   // for the dashboard and the analyst skills commands (49-chat-dashboard.js)
+  C.api = { context: function () { return context(); }, answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); }, draw: function (ctx, I, u, title, type) { return drawGrouped(ctx, I, u, title, type); } };   // for the dashboard and the analyst skills commands (49-chat-dashboard.js)
   function usedLine(ctx, n, conds, cols, extra) {
     var bits = [];
     if (n !== null && n !== undefined) bits.push(T(fmt(n) + ' rows', fmt(n) + ' पंक्तियाँ') + (ctx.big ? T(' (every row of the file)', ' (फ़ाइल की हर पंक्ति)') : ''));
@@ -290,6 +290,7 @@
   function answer(q, ctx, pre, noDays) {
     var title0 = q.length > 60 ? q.slice(0, 57) + '…' : q;
     // an instruction that does something to the table ("colour column D blue where …") goes to the agent
+    var sk0 = !pre && STL.skills ? STL.skills.read(q, ctx) : null; if (sk0) return STL.skills.answer(q, ctx, sk0, title0);          // plans, notes, the activity log, code clean-up, audits, comparisons, recipes (57-…-skills files)
     var dc = !pre && C.dashCommand ? C.dashCommand(q, ctx) : null; if (dc) return dc;
     C.lastOut = null;   // a new question: “add this to the dashboard” must pin THIS answer's chart, never an older one (a forecast or a key-driver answer is not a chart)           // “make a dashboard with …”, “add this to the dashboard”, “filter the dashboard to Cash”
     // “profit margin”, “profit as a percentage of sales”, “sales growth from January to December”: a ratio or a change between periods, never a plain total
