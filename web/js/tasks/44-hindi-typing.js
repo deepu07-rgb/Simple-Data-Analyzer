@@ -135,6 +135,7 @@
     [/\b(khali|khaali|bhara nahi|empty|blank)\b|खाली/g, ' empty '],
     [/\b(kyun|kyon|kyu|kyo|kis wajah se|kis karan|kaaran|karan|wajah|kya asar|kya prabhav|kisse judi|kisse juda)\b/g, ' why '],
     [/\b(madhyika|median)\b/g, ' median '], [/\b(ausat|aausat|avg|average|mean|aosat)\b/g, ' average '],
+    [/\bkul\s+(kitne|kitni|kitna|kitnay|kitney)\b/g, ' how many '],                                     // “kul kitne karmachari” = how many (not a total)
     [/\b(kul|jod|yog|total|sum|kul milake|kul mila kar|kulyog)\b/g, ' total '],
     [/\b(kitne|kitni|kitna|kitnay|kitney|ginti|gino|ginती)\b/g, ' how many '],
     [/\b(kaunsa|konsa|kaun sa|kon sa|kaun si|kaunsi|konsi|kaun se|kaun|kon|kis|kisne|kiska|kiski|kiske)\b/g, ' which '],
@@ -213,9 +214,20 @@
     var ok = d <= Math.max(1, Math.floor(best.length / 3)) || (k.length >= 4 && d <= Math.ceil(best.length / 2)) || (uniq && d <= Math.ceil(best.length * 0.65));
     return ok && (!HINT.test(w) || d <= 1) ? best : null;
   }
+  // a Hinglish phrasing word typed with one slip (kitns, kult, jyda, salar) is read as the word it nearly is — never a word of the file or one the parser knows
+  var TYPO_TARGETS = ['kitne', 'kitni', 'kitna', 'zyada', 'jyada', 'jinki', 'jinke', 'jiski', 'jiske', 'karmachari', 'salary', 'batao', 'dikhao'];
+  function fixSlips(q, lat) {
+    return q.replace(/[a-z]+/g, function (w) {
+      if (w.length < 4 || lat[w] || KEEPW[w] || isPhrase(w) || (STL.ask && STL.ask.knownWord && STL.ask.knownWord(w))) return w;
+      if (w.length === 4 && w.slice(0, 3) === 'kul' && w !== 'kuli') return 'kul';                       // kult = kul
+      var best = null, bd = 9; TYPO_TARGETS.forEach(function (t) { if (t[0] !== w[0] || Math.abs(t.length - w.length) > 1) return; var d = lev(w, t); if (d < bd) { bd = d; best = t; } });
+      return best && bd === 1 && w.length >= 5 ? best : w;
+    });
+  }
   H.hinglish = function (question, headers, cat) {
     var q0 = String(question || ''), subs = [], lat = latinWords(headers, cat), dict = H.fileDict(headers, cat), hasDeva = dict.size > 0;
     var q = ' ' + q0.toLowerCase().replace(/[?!।,]+/g, ' ').replace(/\b(?!mahin|saal|varsh|baras)([a-z]{3,}?)e?(?:wise|war|vaar)\b/g, ' by $1 ') + ' ';        // blockwise, zilewar = by block, by zila
+    q = fixSlips(q, lat);
     // 1. names from the file first: a Hinglish word that is the sound of a Devanagari column name or value becomes that word
     q = q.replace(/[a-z]+/g, function (w) {
       if (lat[w] || w.length < 3) return w;

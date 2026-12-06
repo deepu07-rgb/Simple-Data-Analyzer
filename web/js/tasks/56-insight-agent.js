@@ -6,6 +6,8 @@
  *   DIRECTION "is any crop falling?", "which district is rising month by month"                    -> each group's own trend, falling / steady / rising
  *   RANK      "which month had the lowest sales", "top 5 districts by profit"                      -> a ranked list (months included, a number of rows honoured)
  *   COUNT     "how many transactions had payment delay more than 10 days"                          -> a count of the rows that pass a test on a number
+ *   ARRANGE   "arrange this file", "one row per employee", "fix the headers"                         -> previews the Clean steps (merged header, one row per record …), runs them on a tap, Undo
+ *   LOOKUP    "basic pay and pay level of employee ID RJJO200924001769"                              -> the one row with that code, with the fields asked for
  * WHY also goes one level deeper inside the biggest mover, says whether the change is unusual for this file, and keeps the person's own reason as a dashboard note.
  * The figures come from STL.source (55-table-source.js): added up from the rows in a normal file, by the engine over EVERY row in a Large File.
  * Each answer ends with buttons for the next question, and asks back (with buttons) when a name is missing instead of guessing.
@@ -28,6 +30,7 @@
   var HIW = /\b(most|highest|max(?:imum)?|best|top|biggest|largest|greatest|peak|zyada|jyada|adhik|sabse\s+(?:zyada|jyada|adhik|bada|achha|accha|achchha|acha)|better|strongest)\b|शीर्ष|टॉप|सबसे\s*(?:ज़्यादा|ज्यादा|अधिक|बड़ा|अच्छा)|अधिकतम|सर्वाधिक/i, LOW = /\b(least|lowest|min(?:imum)?|worst|bottom|smallest|fewest|weakest|kam|sabse\s+(?:kam|chhota|chota))\b|सबसे\s*(?:कम|छोटा|खराब)|न्यूनतम|सबसे\s+कम/i;
   var COUNTW = /\b(how\s+many|number\s+of|count|kitne|kitni|kitna)\b|कितने|कितनी|गिनती|संख्या/i;
   var CMP = [[/\b(?:more\s+than|greater\s+than|higher\s+than|above|over|exceed(?:s|ing)?|beyond|bigger\s+than|longer\s+than|at\s+least)\b|से\s*(?:ज़्यादा|ज्यादा|अधिक|ऊपर)/i, '>'], [/\b(?:less\s+than|lower\s+than|below|under|smaller\s+than|shorter\s+than|at\s+most|within)\b|से\s*(?:कम|नीचे)/i, '<']];
+  var ARRANGE = /\b(?:one\s+row\s+per|single\s+header|merge\s+(?:the\s+)?headers?|fix\s+(?:the\s+)?(?:headers?|heading|layout|format)|data\s+arrang\w*|excel\s+(?:skill|arrang\w*)|(?:make|set)\s+(?:this|the|my)\s+(?:file|data|sheet|excel)\s+(?:ready|proper|usable|clean|tidy|right))\b|\b(?:arrange|re-?arrange|organi[sz]e|restructure|reshape|re-?format)\s+(?:this|the|my|whole|entire)?\s*(?:whole\s+|entire\s+)?(?:file|data|sheet|excel|table|records?)\b(?!.*\b(?:by|according|ascending|descending|alphabet\w*|order)\b)|(?:फ़?ाइल|डेटा|शीट)\s*(?:को\s*)?(?:व्यवस्थित|सजाओ)|व्यवस्थित\s*करो/i;
   var ROWW = /\b(transactions?|rows?|records?|entries|entry|orders?|sales\s+entries|lenden|lines?|cases?|deals?|bills?|invoices?|visits?|trips?|people|persons?)\b|लेनदेन|पंक्ति|रिकॉर्ड|प्रविष्टि|बिल/i;
 
   // ---------------------------------------------------------------- small helpers
@@ -56,6 +59,7 @@
   // ---------------------------------------------------------------- reading the question
   IA.read = function (q, ctx) {
     if (!ctx || !ctx.cat || (ctx.big && ctx.legacy) || !ctx.R || !ctx.R.length) return null;
+    if (ARRANGE.test(String(q || '')) && STL.tidyPreview && !/\b(chart|graph|dashboard|column\s+named)\b/i.test(String(q || ''))) return { kind: 'arrange', text: String(q || '') };      // arranging the file, before a row command can take “arrange” for a sort
     try { var pl = STL.agent && STL.agent.read ? STL.agent.read(q, ctx) : null; if (pl && pl.ok && pl.command && !WHY.test(String(q || ''))) return null; } catch (e) { /* the agent decides about row actions: colour, filter, delete … */ }
     var raw = String(q || ''), text = prep(raw, ctx), both = raw + ' ' + text, qw = A.words(text), dcs = K.dateCols(ctx), dc = dcs[0] || null;
     if (/\b(add|create|insert|new|naya|nayi|jodo)\s+(a\s+)?(new\s+)?column\b|कॉलम\s*जोड़/i.test(raw)) return null;
@@ -72,6 +76,11 @@
       var nm = /(?:^|[^\w.])(\d[\d,]*(?:\.\d+)?)(?=\s*(?:days?|din|दिन|%|rs|₹|rupees?|kg|quintals?|units?|times|se\b|से|$|[\s?.!,]))/i.exec(text.replace(/(\d),(\d{3})/g, '$1$2'));
       var tcol = named.filter(function (c) { return nameIs(c, K.SALEW) || true; })[0];
       if (op && nm && tcol) return { kind: 'countwhere', col: tcol.i, op: op, value: parseFloat(nm[1].replace(/,/g, '')), text: raw };
+    }
+
+    // LOOKUP — “the employee with ID RJJO200924001769: what is the basic pay?”: one row found by the code in the question
+    if (!COUNTW.test(both) && !hasBy) {
+      var lk = lookupRead(raw, text, ctx, named); if (lk) return lk;
     }
 
     // WHY — only with a number and a date column to look at over time
@@ -303,13 +312,95 @@
     return html + (chs.length ? chips(chs) : '') + used(ctx, nRows, [r.by].concat(r.y >= 0 ? [r.y] : []));
   }
 
+  // ---------------------------------------------------------------- one row, found by its ID
+  var IDHEAD = /\b(id|code|no|number|num|emp|ppo|pan|aadhaar|aadhar|ref|file|sr)\b|कोड|आईडी|संख्या|क्रम|नंबर|संकेत/i, GENERIC = ['employee', 'employees', 'karmachari', 'कर्मचारी', 'कार्मिक', 'id', 'code', 'कोड', 'number', 'नंबर', 'record', 'row', 'of', 'the', 'and', 'for', 'with', 'uski', 'uska', 'iski', 'iska', 'detail', 'details', 'pay', 'पे', 'का', 'की', 'के', 'in', 'is', 'has', 'what', 'show', 'tell', 'me'];
+  function idTokens(raw) {
+    var m = String(raw || '').match(/[A-Za-z0-9ऀ-ॿ][A-Za-z0-9ऀ-ॿ\-_\/.]{3,}[A-Za-z0-9]/g) || [];
+    return m.filter(function (t) { return /\d/.test(t) && t.length >= 5 && !/^\d{4}[-\/.]\d{1,2}([-\/.]\d{1,2})?$/.test(t) && !/^\d{1,3}(,\d{3})+$/.test(t); }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+  }
+  function idCols(ctx) { var c = ctx.H.map(function (h, i) { return IDHEAD.test(String(h)) ? i : -1; }).filter(function (i) { return i >= 0; }); return c; }
+  function lookupRead(raw, text, ctx, named) {
+    var toks = idTokens(raw); if (!toks.length) return null;
+    var wantsRecord = /\b(id|code|number|emp|employee|karmachari|record|details?|file|ppo|pan)\b|कोड|आईडी|कर्मचारी|कार्मिक|नंबर/i.test(raw + ' ' + text);
+    if (ctx.big) { var tk = toks.filter(function (t) { return /[A-Za-z]/.test(t) && /\d/.test(t) && t.length >= 6; })[0]; return tk && wantsRecord ? { kind: 'lookup', token: tk, text: raw, ask: text, hit: null } : null; }
+    var S = STL.source(ctx), found = null;
+    for (var i = 0; i < toks.length && !found; i++) {
+      var low = toks[i].toLowerCase();
+      for (var ri = 0; ri < ctx.R.length && !found; ri++) { var row = ctx.R[ri]; for (var c = 0; c < ctx.H.length; c++) { if (String(row[c] == null ? '' : row[c]).trim().toLowerCase() === low) { found = { token: toks[i], col: c }; break; } } }
+    }
+    if (found) return { kind: 'lookup', token: found.token, text: raw, ask: text, hit: found.col };
+    var idLike = toks.filter(function (t) { return /[A-Za-z]/.test(t) && /\d/.test(t) && t.length >= 8; })[0];
+    return idLike && wantsRecord ? { kind: 'lookup', token: idLike, text: raw, ask: text, hit: -1 } : null;
+  }
+  function shown(ctx, i, v) { var t = String(v == null ? '' : v).trim(); if (t === '') return T('(blank)', '(खाली)'); var isNum = /^-?[1-9]\d{3,8}(\.\d+)?$|^-?\d+\.\d+$/.test(t) || (ctx.cat[i] && ctx.cat[i].measure && /^-?\d+(\.\d+)?$/.test(t)); return isNum && !IDHEAD.test(String(ctx.H[i])) ? plain(parseFloat(t), t.indexOf('.') >= 0 ? 2 : 0) : t; }      // amounts get their commas; an ID or a code stays as written
+  function answerLookup(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H, cols = r.hit !== null && r.hit >= 0 ? [r.hit] : idCols(ctx);
+    return S.find(r.token, cols).then(function (hits) {
+      if (!hits.length && r.hit === null && cols.length) return S.find(r.token, null);
+      return hits;
+    }).then(function (hits) {
+      if (!hits.length) return say('<b>' + esc(T('No row has “' + r.token + '” in it.', '“' + r.token + '” किसी पंक्ति में नहीं मिला।')) + '</b>') + say(esc(T('I looked for exactly this text (capitals and spaces do not matter). Check the spelling of the ID, or ask for the column to see how it is written, e.g. “show ' + (H[0] || 'ID') + '”.', 'मैंने ठीक यही पाठ खोजा (बड़े-छोटे अक्षर और खाली जगह मायने नहीं रखते)। ID की वर्तनी जाँचें।')));
+      var qw = A.words(r.ask), hitCol = hits[0].col;
+      var nameCol = ctx.H.map(function (h, i) { return /\bname\b|नाम/i.test(String(h)) && !/pan|father|पिता|पति/i.test(String(h)) ? i : -1; }).filter(function (i) { return i >= 0; })[0];
+      // the fields the question asks for: every column whose name has a word of the question (the ID column itself and plain filler words do not count)
+      var score = ctx.cat.map(function (c) {
+        if (c.i === hitCol) return null; var ws = A.words(c.name), n = 0;
+        ws.forEach(function (w) { if (GENERIC.some(function (g) { return A.sameWord(g, w); })) return; if (qw.some(function (z) { return z === w || A.sameWord(z, w); })) n++; });
+        return n && n / Math.max(1, ws.length) >= 0.25 ? { i: c.i, n: n, at: pos(c, qw) } : null;      // “मूल” alone does not make a long address column a pay column
+      }).filter(function (x) { return !!x; });
+      if (/\b(level|lvl)\b|लेवल|\bgrade\b|ग्रेड/i.test(r.text + ' ' + r.ask)) ctx.H.forEach(function (h, i) { if (!score.some(function (x) { return x.i === i; }) && i !== hitCol) { var sample = hits[0].row[i]; if (/^L-?\d{1,2}$/i.test(String(sample).trim())) score.push({ i: i, n: 1, at: 98 }); } });
+      score.sort(function (a, b) { return a.at - b.at || b.n - a.n; }); var asked = score.slice(0, 6).map(function (x) { return x.i; });
+      var html = '', multi = hits.length > 1;
+      hits.slice(0, 3).forEach(function (h, k) {
+        var row = h.row, title = nameCol !== undefined && String(row[nameCol] || '').trim() ? String(row[nameCol]).trim() : null;
+        html += head(T((multi ? 'Row ' + (k + 1) + ': ' : 'Found: ') + H[h.col] + ' = ' + r.token, (multi ? 'पंक्ति ' + (k + 1) + ': ' : 'मिला: ') + H[h.col] + ' = ' + r.token)) + (title ? '<div class="ch-big" style="font-size:20px">' + esc(title) + '</div>' : '');
+        if (asked.length) html += table([T('What you asked', 'जो आपने पूछा'), T('Value', 'मान')], asked.map(function (i) { return [H[i], { html: '<b>' + esc(shown(ctx, i, row[i])) + '</b>' }]; }), ['left', 'left']);
+        else html += say(esc(T('I found the row but could not tell which fields you want, so here it is in full:', 'पंक्ति मिल गई, पर कौन-से फ़ील्ड चाहिए यह समझ नहीं आया, इसलिए पूरी पंक्ति:')));
+        var rest = H.map(function (hh, i) { return { i: i, v: String(row[i] == null ? '' : row[i]).trim() }; }).filter(function (x) { return x.v && asked.indexOf(x.i) < 0; });
+        if (rest.length) html += '<details style="margin-top:6px"' + (asked.length ? '' : ' open') + '><summary style="cursor:pointer">' + esc(T('The whole record (' + rest.length + ' more fields)', 'पूरा रिकॉर्ड (' + rest.length + ' और फ़ील्ड)')) + '</summary>' + table([T('Field', 'फ़ील्ड'), T('Value', 'मान')], rest.map(function (x) { return [H[x.i], x.v]; }), ['left', 'left']) + '</details>';
+      });
+      if (multi) html += say(esc(T(hits.length + ' rows hold this value in “' + H[hits[0].col] + '”.', hits.length + ' पंक्तियों में यह मान “' + H[hits[0].col] + '” में है।')));
+      return html + used(ctx, hits.length, [hitCol].concat(asked));
+    });
+  }
+
+  // ---------------------------------------------------------------- arrange the file (the Clean steps, from the chat)
+  function answerArrange(q, ctx, r) {
+    var pv = STL.tidyPreview();
+    if (!pv.ok) return Promise.resolve(say(esc(pv.big ? T('Arranging works on the editor. Use “Work on a copy” first.', 'व्यवस्थित करना संपादक में चलता है। पहले “प्रति पर काम करें” उपयोग करें।') : T('Open a file first.', 'पहले फ़ाइल खोलें।'))));
+    if (!pv.steps.length) return Promise.resolve(head(T('This file is already arranged', 'यह फ़ाइल पहले से व्यवस्थित है')) + say(esc(T('One header row, one row per record, nothing to merge or remove (' + plain(pv.before.rows) + ' rows, ' + pv.before.cols + ' columns).', 'एक हेडर पंक्ति, हर रिकॉर्ड की एक पंक्ति, जोड़ने या हटाने को कुछ नहीं (' + plain(pv.before.rows) + ' पंक्तियाँ, ' + pv.before.cols + ' कॉलम)।'))));
+    var rows = pv.steps.map(function (s) {
+      var ex = (s.examples || []).slice(0, 1).map(function (e) { return esc(String(e.before).slice(0, 70)) + (e.after !== '' ? ' → <b>' + esc(String(e.after).slice(0, 70)) + '</b>' : ' <em>' + esc(T('(removed)', '(हटाया जाएगा)')) + '</em>'); }).join('');
+      return [{ html: '<b>' + esc(U.TT(s.title)) + '</b><div class="big-sub" style="font-size:11px">' + esc(U.TT(s.detail)) + '</div>' }, { html: (s.auto ? '✓ ' : '○ ') + esc(plain(s.count)) }, { html: ex || '–' }];
+    });
+    r._pv = pv;
+    var html = head(T('How I would arrange this file', 'मैं इस फ़ाइल को ऐसे व्यवस्थित करूँगा')) +
+      '<div class="ch-big">' + esc(plain(pv.before.rows)) + ' × ' + pv.before.cols + ' → ' + esc(plain(pv.after.rows)) + ' × ' + pv.after.cols + ' <small>' + esc(T('rows × columns, before → after (if every step is applied)', 'पंक्तियाँ × कॉलम, पहले → बाद (सभी चरण लागू होने पर)')) + '</small></div>' +
+      table([T('Step', 'चरण'), T('Fixes', 'सुधार'), T('Example', 'उदाहरण')], rows, ['left', 'right', 'left']) +
+      say(esc(T('✓ steps are run by “Arrange it now”; ○ steps (if any) wait for you in the review window. Nothing changes until you tap, and Undo brings the file back exactly as it was.', '✓ वाले चरण “अभी व्यवस्थित करें” से चलते हैं; ○ वाले चरण (यदि हों) समीक्षा विंडो में आपका इंतज़ार करते हैं। टैप करने तक कुछ नहीं बदलता, और पूर्ववत करने पर फ़ाइल ठीक पहले जैसी हो जाती है।'))) +
+      '<div class="ch-acts" data-arr-acts style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + (pv.auto.length ? '<button class="tb-btn primary" data-arr-go="1">✨ ' + esc(T('Arrange it now', 'अभी व्यवस्थित करें')) + '</button>' : '') + '<button class="tb-btn" data-arr-review="1">' + esc(T('Review step by step', 'चरण-दर-चरण देखें')) + '</button></div><div class="ch-say" data-arr-done></div>';
+    r._after = function (card) {
+      var go = card.querySelector('[data-arr-go]'), rv = card.querySelector('[data-arr-review]'), done = card.querySelector('[data-arr-done]');
+      if (rv) rv.onclick = function () { STL.openFixer(); };
+      if (go) go.onclick = function () {
+        go.disabled = true; var out; try { out = STL.tidyNow(); } catch (e) { done.textContent = e.message; go.disabled = false; return; }
+        done.innerHTML = '<span class="ch-ok">✔ ' + esc(T('Arranged: ' + plain(out.before.rows) + ' × ' + out.before.cols + ' → ' + plain(out.after.rows) + ' × ' + out.after.cols + ' (rows × columns).', 'व्यवस्थित हुआ: ' + plain(out.before.rows) + ' × ' + out.before.cols + ' → ' + plain(out.after.rows) + ' × ' + out.after.cols + ' (पंक्तियाँ × कॉलम)।')) + '</span> <button class="tb-btn" data-arr-undo="1">↶ ' + esc(T('Undo', 'पूर्ववत')) + '</button> <button class="tb-btn" data-q="' + esc(T('what should I look at first?', 'is file mein kya khaas hai')) + '">' + esc(T('What should I look at first?', 'पहले क्या देखें?')) + '</button>';
+        var u = done.querySelector('[data-arr-undo]'); if (u) u.onclick = function () { if (typeof undoAction === 'function') undoAction(); done.innerHTML = '<span class="ch-say">↶ ' + esc(T('Undone: the file is back as it was.', 'पूर्ववत: फ़ाइल पहले जैसी हो गई।')) + '</span>'; go.disabled = false; };
+        C_wire(card);
+      };
+    };
+    return Promise.resolve(html);
+  }
+  function C_wire(card) { try { STL.chat.api.wire(card); } catch (e) { /* the buttons still work */ } }
+
   function answerCount(q, ctx, r) {
     var S = STL.source(ctx), cond = [{ col: r.col, op: r.op === '>' ? 'gt' : 'lt', value: r.value }], gcs = groupCols(ctx);
     return Promise.all([S.count(cond), S.count([]), S.total(r.col, 'sum')]).then(function (x) {
       var nHits = x[0], nAll = x[1], nonBlank = x[2].nv;
       return (nHits ? Promise.all(gcs.map(function (c) { return S.groups(c.i, -1, 'count', cond); })) : Promise.resolve([])).then(function (gl) {
         var H = ctx.H, words = r.op === '>' ? T('above', 'से अधिक') : T('below', 'से कम');
-        var html = head(T('Rows where “' + H[r.col] + '” is ' + words + ' ' + fmt(r.value), 'वे पंक्तियाँ जहाँ “' + H[r.col] + '” ' + fmt(r.value) + ' ' + words)) + '<div class="ch-big">' + plain(nHits) + ' <small>' + esc(T('of ' + plain(nAll) + ' rows (' + fmt(nAll ? nHits / nAll * 100 : 0) + '%)', plain(nAll) + ' में से (' + fmt(nAll ? nHits / nAll * 100 : 0) + '%)')) + '</small></div>';
+        var ppl = /\b(employees?|karmachari\w*|karamchari\w*|staff|workers?)\b|कर्मचारी|कार्मिक/i.test(q + ' ' + (r.text || '')), noun = ppl ? T('employees', 'कर्मचारी') : T('rows', 'पंक्तियाँ');
+        var html = head(ppl ? T('Employees where “' + H[r.col] + '” is ' + words + ' ' + fmt(r.value), 'वे कर्मचारी जहाँ “' + H[r.col] + '” ' + fmt(r.value) + ' ' + words) : T('Rows where “' + H[r.col] + '” is ' + words + ' ' + fmt(r.value), 'वे पंक्तियाँ जहाँ “' + H[r.col] + '” ' + fmt(r.value) + ' ' + words)) + '<div class="ch-big">' + plain(nHits) + ' <small>' + esc(T('of ' + plain(nAll) + ' ' + noun + ' (' + fmt(nAll ? nHits / nAll * 100 : 0) + '%)', plain(nAll) + ' में से (' + fmt(nAll ? nHits / nAll * 100 : 0) + '%)')) + '</small></div>';
         if (nonBlank < nAll) html += say(esc(T(plain(nAll - nonBlank) + ' rows have no number in “' + H[r.col] + '” and are not counted either way.', plain(nAll - nonBlank) + ' पंक्तियों में “' + H[r.col] + '” खाली है, इन्हें नहीं गिना।')));
         var gs = gcs.map(function (c, i) { var top = (gl[i] || []).slice().sort(function (a, b) { return b.n - a.n; })[0]; return { c: c, top: top ? { k: top.k, n: top.n } : null, share: top && nHits ? top.n / nHits : 0 }; }).filter(function (z) { return z.top && z.share >= 0.4; }).sort(function (a, b) { return b.share - a.share; })[0];
         if (gs) html += say(esc(T('Most of them are “' + gs.top.k + '” (' + gs.c.name + '): ' + plain(gs.top.n) + ' rows, ' + fmt(gs.share * 100) + '%.', 'इनमें ज़्यादातर “' + gs.top.k + '” (' + gs.c.name + ') हैं: ' + plain(gs.top.n) + ' पंक्तियाँ, ' + fmt(gs.share * 100) + '%।')));
@@ -369,6 +460,8 @@
     else if (r.kind === 'direction') work = answerDirection(q, ctx, r);
     else if (r.kind === 'rank') work = answerRank(q, ctx, r);
     else if (r.kind === 'countwhere') work = answerCount(q, ctx, r);
+    else if (r.kind === 'lookup') work = answerLookup(q, ctx, r);
+    else if (r.kind === 'arrange') work = answerArrange(q, ctx, r);
     else work = answerBrief(q, ctx);
     return work.then(function (html) { var card = C.api.addCard(title || q, html); C.api.wire(card); if (r._after) r._after(card); }, function (e) { var card = C.api.addCard(title || q, '<div class="big-err">' + esc(e && e.message || String(e)) + '</div>'); C.api.wire(card); });
   };

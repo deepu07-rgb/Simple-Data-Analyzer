@@ -189,6 +189,61 @@
       return { grid: grid.slice(h), count: h, examples: ex };
     });
 
+  // 1b. a header written over several rows, and records that take two rows each (government "employee details" extracts, register printouts)
+  //     The header rows (and the row of column numbers 1, 2, 2(a), 3 … under them) become ONE header row; when every record has a second line that holds
+  //     only a few cells (e.g. "(1226206)" under the employee code), that line becomes extra columns so that one row = one record.
+  var NUMBERING = /^\d{1,3}(?:\s*\(\s*[a-zA-Z]\s*\))?$/;
+  function isNumberingRow(row) {
+    var cells = row.filter(function (v) { return !isBlank(v); }); if (cells.length < 5) return false;
+    var ok = cells.filter(function (v) { return NUMBERING.test(s(v).trim()); }).length; if (ok / cells.length < 0.8) return false;
+    var seq = cells.map(function (v) { return parseInt(s(v), 10); }), up = 0; for (var i = 1; i < seq.length; i++) if (seq[i] >= seq[i - 1]) up++;
+    return up / Math.max(1, seq.length - 1) >= 0.9;
+  }
+  function joinParts(parts) { var out = ''; parts.forEach(function (p) { p = s(p).replace(/\s+/g, ' ').trim(); if (!p) return; if (out && out.toLowerCase().indexOf(p.toLowerCase()) >= 0) return; out = out ? (/[\/-]$/.test(out) ? out + p : out + ' ' + p) : p; }); return out; }
+  step('stackedRecords',
+    { en: 'One header row, one row per record', hi: 'एक शीर्षक पंक्ति, हर रिकॉर्ड की एक पंक्ति' },
+    { en: 'The column names are written over several rows (with a row of column numbers under them), and each record may take two rows. The names are joined into one header row and the second line of each record becomes extra columns, so every row is one record and can be counted, filtered and added up.', hi: 'कॉलम के नाम कई पंक्तियों में लिखे हैं (उनके नीचे कॉलम संख्या की पंक्ति) और हर रिकॉर्ड दो पंक्तियों में हो सकता है। नामों को एक शीर्षक पंक्ति में जोड़ा जाता है और हर रिकॉर्ड की दूसरी पंक्ति अतिरिक्त कॉलम बन जाती है, ताकि हर पंक्ति एक रिकॉर्ड हो और गिनी, छाँटी व जोड़ी जा सके।' },
+    { auto: true, banner: true },
+    function (grid) {
+      var none = { grid: grid, count: 0, examples: [] };
+      if (grid.length < 8) return none;
+      var g = pad(grid), w = g[0].length, k = -1;
+      for (var i = 1; i <= 8 && i < g.length; i++) { if (isNumberingRow(g[i])) { k = i; break; } if (filled(g[i]) > 0 && g[i].filter(function (v) { return !isBlank(v) && looksNumeric(v); }).length > Math.max(2, filled(g[i]) * 0.5)) break; }
+      if (k < 2 && !(k === 1 && filled(g[0]) >= 5)) return none;
+      if (!filled(g[0])) return none;
+      var data = g.slice(k + 1); if (data.length < 4) return none;
+      // records of two rows: a full line (its first cell, the serial number, is filled) followed by a short line (serial blank, a few cells filled)
+      var pairs = 0, singles = 0, bcols = {}, bn = 0;
+      for (var r = 0; r + 1 < Math.min(data.length, 400); r++) {
+        var a = data[r], b = data[r + 1];
+        if (!isBlank(a[0]) && filled(a) >= 0.4 * w && isBlank(b[0]) && filled(b) > 0 && filled(b) <= Math.max(3, 0.12 * w)) { pairs++; bn++; b.forEach(function (v, c) { if (!isBlank(v)) bcols[c] = (bcols[c] || 0) + 1; }); r++; }
+        else if (!isBlank(a[0]) && filled(a) >= 0.4 * w) singles++;
+      }
+      var paired = pairs >= 3 && pairs >= 0.8 * (pairs + singles);
+      var extra = paired ? Object.keys(bcols).map(Number).filter(function (c) { return bcols[c] >= 0.8 * bn; }).sort(function (x, y) { return x - y; }) : [];
+      var head = [], extraNames = [], hex = [];
+      for (var c = 0; c < w; c++) {
+        var parts = []; for (var h = 0; h < k; h++) if (!isBlank(g[h][c])) parts.push(s(g[h][c]).replace(/\s+/g, ' ').trim());
+        if (parts.length >= 2 && hex.length < 2 && c > 1) hex.push({ before: clip(parts.join(' ▸ '), 60), after: clip(joinParts(parts), 60) });
+        if (extra.indexOf(c) >= 0 && parts.length >= 2) { extraNames.push(parts[parts.length - 1]); parts = parts.slice(0, -1); }
+        else if (extra.indexOf(c) >= 0) extraNames.push(joinParts(parts) + ' (2)');
+        head.push(joinParts(parts));
+      }
+      var out = [head.concat(extra.length ? extraNames : [])], ex = [], records = 0, joined = 0;
+      for (var r2 = 0; r2 < data.length; r2++) {
+        var row = data[r2];
+        if (filled(row) === 0) continue;
+        if (paired && !isBlank(row[0]) && r2 + 1 < data.length && isBlank(data[r2 + 1][0]) && filled(data[r2 + 1]) > 0 && filled(data[r2 + 1]) <= Math.max(3, 0.12 * w)) {
+          var nb = data[r2 + 1]; r2++; records++; joined++;
+          out.push(row.concat(extra.map(function (c) { var v = s(nb[c]).trim(); return /^\(.*\)$/.test(v) ? v.slice(1, -1).trim() : v; })));
+        } else { out.push(row.concat(extra.map(function () { return ''; }))); if (!isBlank(row[0])) records++; }
+      }
+      var changed = Math.max(joined, k);
+      hex.forEach(function (e) { ex.push(e); });
+      if (paired && extra.length) ex.push({ before: clip(s(data[0][1]) + '  +  ' + s(data[1][extra[0]]), 60), after: clip(s(out[1][1]) + '  |  ' + extraNames[0] + ': ' + s(out[1][w]), 60) });
+      return { grid: out, count: changed, examples: ex, note: paired ? (records + ' records') : '' };
+    });
+
   // 2. two-row header (merged group names above sub-names)
   step('twoRowHeader',
     { en: 'Join the two header rows into one', hi: 'दो शीर्षक पंक्तियों को एक करें' },

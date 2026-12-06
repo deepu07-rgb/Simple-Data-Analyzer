@@ -1,0 +1,82 @@
+/*
+ * A staff list the way a department keeps it (names of columns over several rows, two rows for every employee), worked only through the chat:
+ *   1. "arrange this file" shows what it would do, one tap does it, Undo brings the file back exactly as it was
+ *   2. employee ID  -> that employee's basic pay, grade pay and pay level
+ *   3. "kul kitne karmachari … level L10"                 (typos and Hinglish)  -> a count of employees
+ *   4. "kult kitne karmachari … basic salar 55000 se jyada" (typos and Hinglish) -> a count above a number
+ * Every figure is worked out below from the same data that is written to the file. No data of a real office is used.
+ *   STELLURA_HOME=/tmp/stl-home PORT=5086 python app.py ;  BASE=http://127.0.0.1:5086 node tests/e2e/employee_chat.e2e.js
+ */
+const { chromium } = require('playwright');
+const fs = require('fs'), os = require('os'), path = require('path');
+const BASE = process.env.BASE || 'http://127.0.0.1:5000';
+const N = 120, W = 9, LEVELS = ['L10', 'L14', 'L6', 'L10', 'L8'], GRADE = [3600, 5400, 2400, 3600, 4200], BASIC = [36900, 90000, 25500, 45300, 56100];
+const G = [];
+const row = a => a.map(x => /[",\n]/.test(x) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(',');
+G.push(['राजस्थान सरकार — कर्मचारी विवरण'].concat(Array(W - 1).fill('')), ['DDO: Test Office, Jodhpur'].concat(Array(W - 1).fill('')), Array(W).fill(''), Array(W).fill(''));
+G.push(['क्र.सं.', 'कार्मिक का कोड', 'कार्मिक का नाम', 'पे मेट्रिक्स', 'ग्रेड-पे/', 'वर्तमान', 'लिंग', 'BLO', 'होमगार्ड']);
+G.push(['', '(EMP.CODE)', '(IN ENGLISH)', '', 'पे लेवल', 'मूल वेतन', '', 'Yes/No', 'Yes/No']);
+G.push(['', 'NICU ID', '', '', '', '', '', '', '']);
+G.push(['1', '2', '2(a)', '3', '4', '5', '6', '7', '8']);
+const emp = [];
+for (let i = 0; i < N; i++) {
+  const lv = LEVELS[i % 5], gp = GRADE[i % 5], bp = BASIC[i % 5], id = 'RJJO20' + String(1000 + i).padStart(8, '0');
+  emp.push({ id, lv, gp, bp, name: 'EMPLOYEE ' + (i + 1) });
+  G.push([String(i + 1), id, 'EMPLOYEE ' + (i + 1), lv, String(gp), String(bp), i % 2 ? 'Female' : 'Male', i % 7 ? 'No' : 'Yes', 'No']);
+  const b = Array(W).fill(''); b[1] = '(' + (1226000 + i) + ')'; G.push(b);
+}
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stl-emp-')), F = path.join(dir, 'staff.csv'); fs.writeFileSync(F, '﻿' + G.map(row).join('\n'));
+const nL10 = emp.filter(e => e.lv === 'L10').length, nOver = emp.filter(e => e.bp > 55000).length, who = emp[37];
+const fmt = n => n.toLocaleString('en-IN');
+let fails = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : '  -> ' + String(x).slice(0, 700))); if (!c) fails++; };
+(async () => {
+  const browser = await chromium.launch(); const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(); const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => { try { localStorage.setItem('stellura_tour_done', '1'); localStorage.setItem('sda_first_run', 'done'); localStorage.setItem('stellura_roles_auto', '0'); } catch (x) {} });
+  await page.goto(BASE + '/', { waitUntil: 'load' }); await page.waitForTimeout(800); await page.setInputFiles('#fileInput', F); await page.waitForTimeout(2500);
+  const shape = () => page.evaluate(() => ({ rows: rawData.length, cols: headers.length }));
+  const before = await shape();
+  ok(before.rows >= 2 * N, 'the file opens as it is written: two rows for every employee, titles on top', JSON.stringify(before));
+  await page.evaluate(() => STL.openChat()); await page.waitForSelector('#chatPanel .ch-card'); await page.waitForTimeout(500);
+  const ask = async q => { const n0 = await page.evaluate(() => document.querySelectorAll('#chatThread .ch-card').length); await page.click('#chatIn'); await page.keyboard.type(q, { delay: 3 }); await page.keyboard.press('Enter'); await page.waitForFunction(n => document.querySelectorAll('#chatThread .ch-card').length > n, n0, { timeout: 20000 }); await page.waitForTimeout(1300); return page.evaluate(() => { const c = document.querySelectorAll('#chatThread .ch-card'); return c[c.length - 1].innerText.replace(/\s+/g, ' '); }); };
+
+  // ---- 0. the old-font notice must not appear for "Yes/No" columns
+  const hello = await page.evaluate(() => document.querySelector('#chatThread').innerText);
+  ok(!/old Hindi font/i.test(hello), 'a Yes/No column is not taken for an old Hindi font', (hello.match(/.{0,80}old Hindi font.{0,120}/i) || [''])[0]);
+
+  // ---- 1. arrange it from the chat
+  const t0 = await ask('arrange this file, one row per employee with a single header');
+  ok(/How I would arrange this file/.test(t0) && /One header row, one row per record/.test(t0), 'the chat first shows what it would do', t0);
+  ok(new RegExp(fmt(N) + '\\b').test(t0) && /Remove title rows/.test(t0), 'with the real number of employees and the title rows', t0);
+  ok((await shape()).rows === before.rows, 'and nothing has changed yet');
+  await page.click('[data-arr-go]'); await page.waitForTimeout(2500);
+  const after = await shape();
+  ok(after.rows === N && after.cols === W + 1, 'one tap: one row for every employee, one header, the NICU ID in a column of its own', JSON.stringify(after));
+  const hdr = await page.evaluate(() => headers.slice());
+  ok(hdr[1] === 'कार्मिक का कोड (EMP.CODE)' && hdr[4] === 'ग्रेड-पे/पे लेवल' && hdr[5] === 'वर्तमान मूल वेतन' && hdr[9] === 'NICU ID', 'the column names are joined from their rows', hdr.join(' | '));
+  ok(/Arranged/.test(await page.evaluate(() => document.querySelector('#chatThread [data-arr-done]').innerText)), 'the card says it is done');
+  await page.click('[data-arr-undo]'); await page.waitForTimeout(1500);
+  ok(JSON.stringify(await shape()) === JSON.stringify(before), 'Undo brings the file back exactly as it was');
+  await page.click('[data-arr-go]'); await page.waitForTimeout(2500);
+  ok((await shape()).rows === N, 'and it can be arranged again');
+  const t1b = await ask('arrange this file');
+  ok(/already arranged/i.test(t1b), 'asked again, the chat says it is already arranged', t1b);
+
+  // ---- 2. one employee, found by the ID
+  const q1 = await ask('Karmachari ki employee ID has ' + who.id + ' uski basic pay and level grade pay kya hae');
+  ok(q1.indexOf(who.name) >= 0 && q1.indexOf(fmt(who.bp)) >= 0 && q1.indexOf(fmt(who.gp)) >= 0 && q1.indexOf(who.lv) >= 0, 'employee ID → basic pay ' + fmt(who.bp) + ', grade pay ' + fmt(who.gp) + ', level ' + who.lv, q1);
+  ok(!/Did you mean|could not match/.test(q1), 'no “I could not match” card');
+  const q1b = await ask('what is the basic pay of employee RJJO2099999999');
+  ok(/No row has/.test(q1b), 'an ID that is not in the file is said not to be there', q1b);
+
+  // ---- 3. how many employees have level L10 (typos: kitns, hae)
+  const q2 = await ask('Kul kitns karmachari hae jinki salary level L10 hae');
+  ok(new RegExp('\\b' + nL10 + ' employees').test(q2) && /L10/.test(q2) && !/Total — /.test(q2), 'level L10 → ' + nL10 + ' employees (a count, not a total)', q2);
+
+  // ---- 4. basic pay above 55000 (typos: kult, salar)
+  const q3 = await ask('kult kitne karmachari hae jinki basic salar 55000 se jyada hae');
+  ok(new RegExp('\\b' + nOver + '\\b.*of ' + N + ' employees').test(q3), 'basic pay above 55,000 → ' + nOver + ' of ' + N + ' employees', q3);
+
+  ok(errors.length === 0, 'no page errors ' + errors.join('|'));
+  await browser.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})();
