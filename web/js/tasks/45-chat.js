@@ -265,6 +265,7 @@
   };
   function send() {
     var inp = $('chatIn'), q = inp.value.trim(); if (!q) return; inp.value = ''; inp.style.height = 'auto'; addMe(q);
+    if (STL.voice && STL.voice.applyGlossary) { var gq = STL.voice.applyGlossary(q); if (gq !== q) { var gn = document.createElement('div'); gn.className = 'ch-say'; gn.style.alignSelf = 'flex-end'; gn.textContent = T('📖 Read with your office words as: ', '📖 आपके कार्यालय के शब्दों से पढ़ा: ') + gq; $('chatThread').appendChild(gn); q = gq; } }
     context().then(function (ctx) {
       var uq = C.legacyQuestion(q, ctx);
       if (uq) { var n = document.createElement('div'); n.className = 'ch-say'; n.style.alignSelf = 'flex-end'; n.textContent = T('🔤 Read from Kruti Dev / DevLys typing as: ', '🔤 कृतिदेव / देवलिस टाइपिंग से पढ़ा: ') + uq; $('chatThread').appendChild(n); q = uq; }
