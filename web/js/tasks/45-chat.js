@@ -144,12 +144,12 @@
   }
   function chartSpec(I) {
     var yc = I.y >= 0 && I.fn !== 'count' ? { col: I.y, fn: I.fn } : { col: -1, fn: 'count' };
-    if (I.intent === 'count_by') return { type: 'bar', spec: { x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || 0 } };
+    if (I.intent === 'count_by') return { type: I._bands ? 'column' : 'bar', spec: Object.assign({ x: I.x, ys: [{ col: -1, fn: 'count' }], sort: I.sort === 'asc' ? 'asc' : I.sort === 'natural' ? 'natural' : 'desc', topN: I.topN || 0 }, I._bands ? { bands: I._bands.n, _bands: I._bands, sort: 'label' } : {}) };
     if (I.intent === 'trend') return { type: I.grain === 'hour' || I.grain === 'weekday' ? 'column' : 'line', spec: { x: I.x, ys: [yc], g: I.g >= 0 ? I.g : undefined, time: C.ctx.cat[I.x] && C.ctx.cat[I.x].date ? (I.grain || 'month') : undefined, sort: 'label', labelOrder: I.grain === 'weekday' ? 'weekday' : undefined } };
     if (I.intent === 'cross') return { type: 'stackedColumn', spec: { x: I.x, g: I.g, ys: [yc], sort: 'desc', maxGroups: 10, topN: I.topN || 0 } };
     if (I.intent === 'corr') return { type: 'scatter', spec: { xnum: I.x, ynum: I.y, trend: true } };
     if (I.intent === 'dist') return { type: 'histogram', spec: { xnum: I.x } };
-    return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : 'desc', topN: I.topN || (I.intent === 'top' ? 12 : 0), minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
+    return { type: 'column', spec: { x: I.x, ys: [I.yCat ? { col: I.y, fn: 'pct', op: '=', value: I.yCat.value } : { col: I.y, fn: I.fn }], sort: I.sort === 'asc' ? 'asc' : I.sort === 'natural' ? 'natural' : 'desc', topN: I.topN || (I.intent === 'top' ? 12 : 0), minRows: I.fn === 'avg' || I.yCat ? 20 : 0 } };
   }
   function grouped(ctx, I, type) {
     var cs = chartSpec(I), conds = (I.extraConds || []).concat(I.gvals ? [{ col: I.g, op: 'in', values: I.gvals }] : []), env = { hi: isHi(), legacy: ctx.big && ctx.legacy ? ctx.legacy : null };
@@ -272,7 +272,7 @@
     }).catch(function (e) { addCard(T('Sorry', 'क्षमा करें'), '<div class="big-err">' + esc(e.message) + '</div>'); });
   }
   C.ask = function (q) { STL.openChat(); $('chatIn').value = q; send(); };
-  C.api = { answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); } };   // for the dashboard commands (49-chat-dashboard.js)
+  C.api = { answer: function (q, ctx) { return answer(q, ctx, null, false); }, addCard: function (t, h) { return addCard(t, h); }, wire: function (c) { return wire(c); }, draw: function (ctx, I, u, title, type) { return drawGrouped(ctx, I, u, title, type); } };   // for the dashboard and the analyst skills commands (49-chat-dashboard.js)
   function usedLine(ctx, n, conds, cols, extra) {
     var bits = [];
     if (n !== null && n !== undefined) bits.push(T(fmt(n) + ' rows', fmt(n) + ' पंक्तियाँ') + (ctx.big ? T(' (every row of the file)', ' (फ़ाइल की हर पंक्ति)') : ''));
@@ -474,13 +474,13 @@
         (asTable ? '' : '<div class="ch-chart" id="' + id + '"></div>') + '<div class="ch-tbl-wrap">' + tableHtml(ctx, I, out.data, asTable) + '</div>' +
         (out.caption && out.caption.length ? '<div class="ch-say">' + esc(out.caption.join(' ')) + '</div>' : '') + usedLine(ctx, out.n, out.conds, cols) +
         '<div class="ch-acts"><button class="tb-btn" data-studio="1">📊 ' + T('Open in Chart Studio', 'चार्ट स्टूडियो में खोलें') + '</button>' + (out.data && out.data.cats && out.data.cats.length ? '<button class="tb-btn" data-csv="1">⬇ CSV</button>' : '') +
-        (['count_by', 'agg_by', 'top'].indexOf(I.intent) >= 0 ? chip(T('As a pie', 'पाई चार्ट'), 'as a pie') + chip(T('As a table', 'तालिका'), 'as a table') : '') +
+        (['count_by', 'agg_by', 'top'].indexOf(I.intent) >= 0 ? chip(T('As a pie', 'पाई चार्ट'), 'as a pie') + chip(T('As a table', 'तालिका'), 'as a table') : '') + (asTable ? '' : chip('➕ ' + T('Add to the dashboard', 'डैशबोर्ड में जोड़ें'), 'add this to the dashboard')) +
         (I.intent === 'cross' ? chip(T('Side by side', 'साथ-साथ'), 'as a column chart') + chip(T('100% bars', '100% पट्टियाँ'), 'as 100% stacked') + chip(T('Heat map', 'हीट मैप'), 'as a heatmap') : '') + '</div>';
       if (STL.dl && STL.dl.attach) STL.dl.attach(card, title);
       card.querySelector('[data-studio]').onclick = function () { STL.openChartStudio({ type: out.type, spec: out.spec }); };
       var cv = card.querySelector('[data-csv]'); if (cv) cv.onclick = function () { var b = new Blob([csvOf(ctx, I, out.data)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (title.replace(/[\\/:*?"<>|]+/g, '_') || 'answer') + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
       var all = card.querySelector('[data-all]'); if (all) all.onclick = function (e) { e.preventDefault(); card.querySelector('.ch-tbl-wrap').innerHTML = tableHtml(ctx, I, out.data, true); };
-      wire(card); C.lastOut = out;
+      wire(card); C.lastOut = out; if (I._title) out.title = I._title;
       if (!asTable) STL.ensureECharts(function () { var el = $(id); if (!el) return; var inst = echarts.init(el, null, { renderer: 'canvas' }); var o = out.option; if (o.toolbox) o.toolbox = { show: false }; inst.setOption(o); C.charts.push(inst); scrollDown(); });
       scrollDown();
     }).catch(function (e) { card.innerHTML = '<div class="prj-h"><b>' + esc(title) + '</b></div>' + understoodLine(u) + '<div class="big-err">' + esc(e.message) + '</div>'; });

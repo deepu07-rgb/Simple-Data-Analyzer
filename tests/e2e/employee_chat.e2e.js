@@ -78,6 +78,25 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m
   const q3 = await ask('kult kitne karmachari hae jinki basic salar 55000 se jyada hae');
   ok(new RegExp('\\b' + nOver + '\\b.*of ' + N + ' employees').test(q3), 'basic pay above 55,000 → ' + nOver + ' of ' + N + ' employees', q3);
 
+  // ---- 4b. a dashboard by chat: levels in order (column D), basic-pay ranges (column F), male / female donut (column G), then more by a sentence each
+  const lvOrder = ['L1', 'L6', 'L8', 'L10', 'L14', 'L100'], cnt = v => emp.filter(e => e.lv === v).length;
+  await ask('make a dashboard with the number of employees from column D pay matrix level wise from starting to end, then column F basic pay number of employees with basic pay 20,000 to 40,000, then 40,000 to 60,000 till 80,000 to 1,00,000, after that column G a bar donut chart of number of males and females');
+  await page.waitForTimeout(7000);
+  const cards = await page.evaluate(() => Array.from(document.querySelectorAll('#chatThread .ch-card')).map(c => c.innerText.replace(/\s+/g, ' ')));
+  const dash1 = await page.evaluate(() => ({ n: STL.dashboard.count(), titles: STL.dashboard.titles() }));
+  ok(dash1.n === 3, 'one sentence builds the 3 charts that were asked for', JSON.stringify(dash1));
+  const lvCard = cards.filter(c => /by .*\(column D\)/.test(c))[0] || '', pos = lvOrder.map(v => lvCard.search(new RegExp('\\b' + v + ' ' + cnt(v) + '\\b')));
+  ok(pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])), 'column D: every level with its own count, from the first to the last (L1, L6, L8, L10, L14, L100)', lvCard.slice(0, 600));
+  const inR = (a, b) => emp.filter(e => e.bp >= a && e.bp < b).length, bandCard = cards.filter(c => /ranges of column F/.test(c))[0] || '';
+  ok(new RegExp('20,000–40,000 ' + inR(20000, 40000) + ' 40,000–60,000 ' + inR(40000, 60000) + ' 60,000–80,000 ' + inR(60000, 80000) + ' 80,000–1,00,000 ' + inR(80000, 100001)).test(bandCard), 'column F: the ranges 20,000 to 1,00,000 with their counts (an empty range shows 0)', bandCard.slice(0, 700));
+  const gCard = cards.filter(c => /by .*\(column G\)/.test(c))[0] || '';
+  ok(new RegExp('Female ' + emp.filter((e, i) => i % 2).length + '\\b').test(gCard) && new RegExp('Male ' + emp.filter((e, i) => !(i % 2)).length + '\\b').test(gCard), 'column G: males and females counted', gCard.slice(0, 500));
+  ok(await page.evaluate(() => STL.dashboard.pin(2).type) === 'donut', 'and drawn as a donut, as asked');
+  await ask('add average column F by column D to the dashboard'); await page.waitForTimeout(3500);
+  await ask('add the total number of employees as a headline number');
+  const dash2 = await page.evaluate(() => ({ n: STL.dashboard.count(), tiles: STL.dashboard.tiles().map(t => t.label) }));
+  ok(dash2.n === 4 && dash2.tiles.some(l => /Employees/.test(l)), 'a fourth chart (average basic pay by level) and a headline number “Employees” are added by a sentence each', JSON.stringify(dash2));
+
   // ---- 5. “column D (pay level; F in the real file), level exactly 10 → on top, A–Z, then download” (L100 and L1 are not level 10)
   const q4 = await ask('check column D where the paymatrix is mentioned i want only those employees list on the top and that too in alphabetical order who have Paymatric Level exactly 10 rearrange the excel so that i can download it in pdf or excel again');
   ok(new RegExp('\\b' + nL10 + ' of ' + N + ' rows have exactly 10 in column D').test(q4) && /Matched values: "L10"/.test(q4) && !/L100|"L1"/.test(q4), 'column D, exactly 10 → ' + nL10 + ' rows (L100 and L1 are not level 10)', q4);

@@ -63,6 +63,7 @@
   IA.read = function (q, ctx) {
     if (!ctx || !ctx.cat || (ctx.big && ctx.legacy) || !ctx.R || !ctx.R.length) return null;
     try { var rd = reorderRead(String(q || ''), prep(String(q || ''), ctx), ctx); if (rd) return rd; } catch (e) { /* not a reorder question */ }      // before a row command can take “sort” for its own
+    try { var cr = chartReqRead(String(q || ''), prep(String(q || ''), ctx), ctx); if (cr) return cr; } catch (e) { /* not a chart request */ }      // “column F … level wise”, “column H … 10,000 to 20,000 …”, “column I … male and female … donut”
     if (ARRANGE.test(String(q || '')) && STL.tidyPreview && !/\b(chart|graph|dashboard|column\s+named)\b/i.test(String(q || ''))) return { kind: 'arrange', text: String(q || '') };      // arranging the file, before a row command can take “arrange” for a sort
     try { var pl = STL.agent && STL.agent.read ? STL.agent.read(q, ctx) : null; if (pl && pl.ok && pl.command && !WHY.test(String(q || ''))) return null; } catch (e) { /* the agent decides about row actions: colour, filter, delete … */ }
     var raw = String(q || ''), text = prep(raw, ctx), both = raw + ' ' + text, qw = A.words(text), dcs = K.dateCols(ctx), dc = dcs[0] || null;
@@ -397,6 +398,65 @@
   }
   function C_wire(card) { try { STL.chat.api.wire(card); } catch (e) { /* the buttons still work */ } }
 
+
+  // ---------------------------------------------------------------- a chart of one named column: “number of employees by column F, level wise”, “column H … 10,000 to 20,000, 20,000 to 40,000 …”, “column I … male and female … donut”
+  function indianLess(t) { return t.replace(/\d{1,3}(?:,\d{2,3})+(?!\d)/g, function (m) { return m.replace(/,/g, ''); }); }
+  var PAIR = /(\d+(?:\.\d+)?)\s*(?:to|-|–|—|se|से|and)\s*(\d+(?:\.\d+)?)/gi;
+  function bandEdges(raw) {               // “10000 to 20000, 20000 to 40000, 40000 to 60000 till 180000 to 200000” → 10000, 20000, 40000, 60000, 80000 … 200000 (after “till” the last step goes on)
+    var parts = indianLess(raw).split(/\b(?:till|until|upto|up\s+to|so\s+on|and\s+so\s+on)\b|\.{2,}|…/i), edges = [], used = 0;
+    parts.forEach(function (p, pi) {
+      var m, first = true; PAIR.lastIndex = 0;
+      while ((m = PAIR.exec(p))) {
+        var a = parseFloat(m[1]), b = parseFloat(m[2]); if (!(b > a)) continue; used++;
+        if (!edges.length) { edges.push(a, b); first = false; continue; }
+        var last = edges[edges.length - 1];
+        if (a < last - 1e-9) { first = false; continue; }                                  // overlaps what is already there
+        if (a > last + 1e-9 && first && pi > 0 && edges.length >= 2) { var step = last - edges[edges.length - 2]; for (var v = last + step; v < a - 1e-9; v += step) edges.push(Math.round(v * 1e6) / 1e6); }
+        if (a > edges[edges.length - 1] + 1e-9) edges.push(a);
+        edges.push(b); first = false;
+      }
+    });
+    return used >= 1 && edges.length >= 3 ? edges : null;
+  }
+  function chartReqRead(raw, text, ctx) {
+    var both = raw + ' ' + text;
+    if (/\b(dashboard|make\s+a\s+dashboard)\b|डैशबोर्ड/i.test(raw) || ONTOP.test(both) && ORDERW.test(both)) return null;
+    var lm = /\bcol(?:umn)?\.?\s+([A-Za-z]{1,2})\b/i.exec(raw); if (!lm) return null;
+    var col = colIndex(lm[1]); if (col >= ctx.H.length) return null;
+    var edges = bandEdges(raw), genders = /\bmales?\b|\bfemales?\b|\bman\b|\bwomen\b|पुरुष|पुरूष|महिला/i.test(raw) && /\bfemales?\b|महिला|स्त्री/i.test(raw);
+    var typeW = /\b(donut|doughnut|dognut|donat|dounut)\b/i.exec(raw) ? 'donut' : /\bpie\b/i.test(raw) ? 'pie' : /\bcolumn\s+chart\b|\bvertical\b/i.test(raw) ? 'column' : /\bbar\b/i.test(raw) ? 'bar' : null;
+    var chartish = typeW || /\b(chart|graph|plot|visual|wise|bands?|ranges?|slabs?|brackets?|distribution|breakdown)\b|\b(?:by|per|for\s+each|each)\s+col(?:umn)?\.?\s+[A-Za-z]{1,2}\b|\btop\s+\d+\b/i.test(both) || edges || genders;
+    if (!chartish) return null;
+    var fnm = /\b(average|avg|mean)\b|औसत/i.test(raw) ? 'avg' : /\b(total|sum)\b|कुल/i.test(raw) ? 'sum' : /\b(maximum|max|highest)\b/i.test(raw) ? 'max' : /\b(minimum|min|lowest)\b/i.test(raw) ? 'min' : null;
+    if (fnm && !/\bnumber\s+of\b|\bhow\s+many\b|\bcount\b/i.test(raw)) {                // “average basic pay by column F”, “average column H by column F”: a figure of one column for each value of another
+      var gm = /\b(?:by|per|for\s+each|wise)\s+col(?:umn)?\.?\s+([A-Za-z]{1,2})\b/i.exec(raw); if (!gm) return null;
+      var grp = colIndex(gm[1]), others = []; raw.replace(/\bcol(?:umn)?\.?\s+([A-Za-z]{1,2})\b/gi, function (m0, l0) { var c0 = colIndex(l0); if (c0 !== grp && c0 < ctx.H.length) others.push(c0); return m0; });
+      var ms = others.length ? others[0] : (K.columnsNamed(ctx, text).filter(function (c) { return c.i !== grp && c.numeric !== false; })[0] || {}).i;
+      if (grp < 0 || grp >= ctx.H.length || ms === undefined || ms < 0) return null;
+      var Hh = ctx.H.map(String), fw = { avg: T('Average', 'औसत'), sum: T('Total', 'कुल'), max: T('Highest', 'सबसे ऊँचा'), min: T('Lowest', 'सबसे नीचा') }[fnm];
+      var nat2 = /\b(level|lvl|grade|from\s+(?:the\s+)?(?:start|starting|beginning|first).*(?:end|last))\b/i.test(both) || (ctx.cat[grp] && ctx.cat[grp].vals && ctx.cat[grp].vals.length > 2 && ctx.cat[grp].vals.every(function (v) { return /\d/.test(v); }));
+      var I2 = { intent: 'agg_by', x: grp, y: ms, fn: fnm, conf: 1, conds: [], vals: [], topN: (/\btop\s+(\d{1,2})\b/i.exec(raw) || [])[1] ? +(/\btop\s+(\d{1,2})\b/i.exec(raw))[1] : 0, sort: nat2 ? 'natural' : 'desc' };
+      var t2 = T(fw + ' ' + Hh[ms] + ' by ' + Hh[grp] + ' (column ' + gm[1].toUpperCase() + ')', Hh[grp] + ' के अनुसार ' + fw + ' ' + Hh[ms]); I2._title = t2;
+      return { kind: 'chartreq', I: I2, type: typeW || 'column', title: t2, say: T(fw.toLowerCase() + ' of “' + Hh[ms] + '” for each value of column ' + gm[1].toUpperCase() + ' “' + Hh[grp] + '”', '“' + Hh[ms] + '” का ' + fw + ' हर “' + Hh[grp] + '” के लिए'), text: raw };
+    }
+    if (/\bwhere\b|\bexactly\b/i.test(raw) && !edges) return null;
+    var H = ctx.H.map(String), letter = lm[1].toUpperCase(), who = /\b(employees?|karmachari\w*|karamchari\w*|staff|workers?|people|persons?)\b|कर्मचारी|कार्मिक/i.test(raw), noun = who ? T('employees', 'कर्मचारी') : genders ? T('people', 'लोग') : T('rows', 'पंक्तियाँ');
+    var nat = !!(/\b(level|lvl|grade|from\s+(?:the\s+)?(?:start|starting|beginning|first).*(?:end|last)|serial|sequence|in\s+order)\b/i.test(both) || (!edges && ctx.cat[col] && ctx.cat[col].vals && ctx.cat[col].vals.length > 2 && ctx.cat[col].vals.every(function (v) { return /\d/.test(v); })));
+    var I = { intent: 'count_by', x: col, y: -1, fn: 'count', conf: 1, conds: [], vals: [], topN: (/\btop\s+(\d{1,2})\b/i.exec(raw) || [])[1] ? +(/\btop\s+(\d{1,2})\b/i.exec(raw))[1] : 0, sort: /\b(ascending|lowest\s+first|smallest\s+first)\b/i.test(raw) ? 'asc' : nat ? 'natural' : 'desc' };
+    var title, say;
+    if (edges) {
+      var b = CH.bandsFromEdges(edges); b.strict = true; I._bands = b; I.sort = 'natural';
+      title = T('Number of ' + noun + ' by ' + H[col] + ' (' + b.labels[0].split('–')[0] + ' to ' + b.labels[b.n - 1].split('–')[1] + ')', H[col] + ' के अनुसार ' + noun + ' की संख्या (' + b.labels[0].split('–')[0] + ' से ' + b.labels[b.n - 1].split('–')[1] + ')');
+      say = T('the number of ' + noun + ' in each of the ' + b.n + ' ranges of column ' + letter + ' “' + H[col] + '”: ' + b.labels.slice(0, 3).join(', ') + (b.n > 3 ? ' … ' + b.labels[b.n - 1] : ''), 'कॉलम ' + letter + ' “' + H[col] + '” की ' + b.n + ' श्रेणियों में ' + noun + ' की संख्या');
+    } else {
+      title = T((I.topN ? 'Top ' + I.topN + ': ' : '') + 'Number of ' + noun + ' by ' + H[col] + ' (column ' + letter + ')', H[col] + ' (कॉलम ' + letter + ') के अनुसार ' + noun + ' की संख्या');
+      say = T('the number of ' + noun + ' for each value of column ' + letter + ' “' + H[col] + '”' + (nat ? ', in order from the first to the last' : ''), 'कॉलम ' + letter + ' “' + H[col] + '” के हर मान पर ' + noun + ' की संख्या' + (nat ? ', पहले से आख़िरी क्रम में' : ''));
+    }
+    var type = typeW || (edges || nat ? 'column' : genders ? 'donut' : 'bar');
+    I._title = title;
+    return { kind: 'chartreq', I: I, type: type, title: title, say: say, text: raw };
+  }
+
   // ---------------------------------------------------------------- bring the rows that match to the top, in A–Z order
   function colIndex(letters) { var n = 0; String(letters).toUpperCase().split('').forEach(function (ch) { n = n * 26 + (ch.charCodeAt(0) - 64); }); return n - 1; }
   function valueMatcher(tok) {            // “exactly 10” also finds L10 and L-10 (a pay level), never L100 or L1; “L10” finds only L10
@@ -535,6 +595,7 @@
     else if (r.kind === 'countwhere') work = answerCount(q, ctx, r);
     else if (r.kind === 'lookup') work = answerLookup(q, ctx, r);
     else if (r.kind === 'arrange') work = answerArrange(q, ctx, r);
+    else if (r.kind === 'chartreq') { C.last = { q: r.title, nq: r.title, res: r.I }; return C.api.draw(ctx, r.I, { res: { say: r.say } }, r.title, r.type); }
     else if (r.kind === 'reorder') work = answerReorder(q, ctx, r);
     else work = answerBrief(q, ctx);
     return work.then(function (html) { var card = C.api.addCard(title || q, html); C.api.wire(card); if (r._after) r._after(card); }, function (e) { var card = C.api.addCard(title || q, '<div class="big-err">' + esc(e && e.message || String(e)) + '</div>'); C.api.wire(card); });

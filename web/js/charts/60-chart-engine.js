@@ -199,7 +199,8 @@
     var n = edges.length - 1, labels = []; for (var i = 0; i < n; i++) labels.push(fmtEdge(edges[i]) + '–' + fmtEdge(edges[i + 1]));
     return { edges: edges, n: n, labels: labels };
   };
-  CH.bandOf = function (b, v) { if (v === null || v === undefined || !isFinite(v)) return -1; for (var i = 0; i < b.n - 1; i++) if (v < b.edges[i + 1]) return i; return b.n - 1; };
+  CH.bandOf = function (b, v) { if (v === null || v === undefined || !isFinite(v)) return -1; if (b.strict && (v < b.edges[0] || v > b.edges[b.n])) return -1;      // strict bands: a number outside the given ranges is in none of them
+    for (var i = 0; i < b.n - 1; i++) if (v < b.edges[i + 1]) return i; return b.n - 1; };
   CH.quantileBands = function (values, k) {
     var v = values.filter(function (x) { return x !== null && isFinite(x); }).sort(function (a, b) { return a - b; }); if (!v.length) return null;
     var e = [v[0]]; for (var i = 1; i < k; i++) { var q = quantile(v, i / k); if (q > e[e.length - 1]) e.push(q); } if (v[v.length - 1] > e[e.length - 1]) e.push(v[v.length - 1]); else if (e.length === 1) e.push(v[0] + 1);
@@ -236,7 +237,7 @@
       if (x >= 0 && blank(xv)) { blanks++; labels.push(['(blank)', '', '']); }
       else if (isDate) { var ms = dateMs(xv); if (ms === null) { blanks++; continue; } var bk = bucketKey(ms, spec.time); labels.push([bk, bk, '']); }
       else if (multi) { var seen = {}; s(xv).split(spec.sep || ',').forEach(function (it) { it = it.trim(); var key = it.toLowerCase(); if (it && !seen[key]) { seen[key] = 1; labels.push([it, key, it]); } }); if (!labels.length) { blanks++; labels.push(['(blank)', '', '']); } }
-      else if (bands) { var bv = num(xv), bi = CH.bandOf(bands, bv); if (bi < 0) { blanks++; labels.push(['(blank)', '', '']); } else labels.push([bands.labels[bi], 'b' + ('00' + bi).slice(-3), '']); }
+      else if (bands) { var bv = num(xv), bi = CH.bandOf(bands, bv); if (bi < 0 && bands.strict) { blanks++; continue; } if (bi < 0) { blanks++; labels.push(['(blank)', '', '']); } else labels.push([bands.labels[bi], 'b' + ('00' + bi).slice(-3), '']); }
       else { var lb = s(xv).trim(); labels.push([lb, lb.toLowerCase(), s(xv)]); }
       for (var li = 0; li < labels.length; li++) {
         var label = labels[li][0], rawKey = labels[li][1];
@@ -248,6 +249,7 @@
         else ys.forEach(function (y, yi) { (c.vals['y' + yi] = c.vals['y' + yi] || []).push(valueFor(row, y)); (c.rb['y' + yi] = c.rb['y' + yi] || []).push(idx[k]); });
       }
     }
+    if (bands && bands.strict && !useG) for (var zb = 0; zb < bands.n; zb++) { var zk = 'b' + ('00' + zb).slice(-3); if (!cats[zk]) { cats[zk] = { label: bands.labels[zb], raw: {}, rows: [], vals: {}, rb: {}, key: zk }; ys.forEach(function (y, yi) { cats[zk].vals['y' + yi] = []; cats[zk].rb['y' + yi] = []; }); order.push(zk); } }      // the ranges the person asked for are all shown, an empty one as 0
     var zm = noZero ? ys.filter(function (y) { return y.col >= 0 && y.fn !== 'count' && y.fn !== 'distinct'; })[0] : null, zeroName = zm ? (zm.name || s(headers[zm.col])) : '';
     if (zm) idx.forEach(function (i) { if (num(rows[i][zm.col]) === 0) zeroSkipped++; });
     function valueFor(row, y) { if (y.col < 0) return 1; var v = row[y.col]; if (y.fn === 'pct') { var c = CH.cond(v, y.op, y.value); return c === null ? null : (c ? 100 : 0); } if (noZero && y.fn !== 'count' && y.fn !== 'distinct' && num(v) === 0) return null; return v; }
@@ -268,7 +270,8 @@
     // order
     var sort = spec.sort || (isDate || bands ? 'label' : 'desc');
     if (bands && (sort === 'label' || sort === 'natural')) sort = 'bandkey';
-    if (sort === 'natural') { var numericLabels = list.every(function (c) { return !isNaN(parseFloat(c.label)); }); sort = numericLabels ? 'numlabel' : 'label'; }
+    if (sort === 'natural') { var numericLabels = list.every(function (c) { return !isNaN(parseFloat(c.label)); }); sort = numericLabels ? 'numlabel' : list.length && list.every(function (c) { return /\d/.test(c.label); }) ? 'natkey' : 'label'; }
+    if (sort === 'natkey') { var nk = function (l) { var m = /^(\D*?)(\d+(?:\.\d+)?)(.*)$/.exec(String(l)); return m ? [m[1], parseFloat(m[2]), m[3]] : [String(l), 0, '']; }; list.sort(function (a, b) { var x = nk(a.label), y = nk(b.label); return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); }); }      // L1, L2 … L10, L11 (not L1, L10, L11 …); L5 before L5-FIXED
     if (sort === 'bandkey') list.sort(function (a, b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : 0; });
     else if (sort === 'desc') list.sort(function (a, b) { return b.total - a.total; });
     else if (sort === 'asc') list.sort(function (a, b) { return a.total - b.total; });
@@ -318,17 +321,17 @@
     for (var k in (extra || {})) a[k] = extra[k]; return a;
   }
   function catAxis(env, labels, extra) {
-    var a = { type: 'category', data: labels, axisLabel: { color: env.sub, interval: labels.length <= 30 ? 0 : 'auto', hideOverlap: true, formatter: function (v) { return String(v).length > 16 ? String(v).slice(0, 15) + '…' : v; } }, axisLine: { lineStyle: { color: env.grid } }, axisTick: { alignWithLabel: true } };
+    var a = { type: 'category', data: labels, axisLabel: { color: env.sub, interval: labels.length <= 30 ? 0 : 'auto', hideOverlap: labels.length > 30, formatter: function (v) { return String(v).length > 16 ? String(v).slice(0, 15) + '…' : v; } }, axisLine: { lineStyle: { color: env.grid } }, axisTick: { alignWithLabel: true } };
     for (var k in (extra || {})) a[k] = extra[k]; return a;
   }
-  function rot(a, n) { if (n > 5) a.axisLabel.rotate = 32; return a; }
+  function rot(a, n) { if (n > 5) a.axisLabel.rotate = n > 14 ? 50 : 32; return a; }
   function zoom(n) { return n > 14 ? [{ type: 'inside', zoomOnMouseWheel: 'ctrl' }, { type: 'slider', height: 16, bottom: 30, borderColor: 'transparent', brushSelect: false }] : undefined; }
   function tipNumber(env) { return function (v) { return typeof v === 'number' ? indian(v, Math.abs(v) < 100 && v !== Math.round(v) ? 2 : 0) : v; }; }
   function yName(spec, headers, data, env) {
     if (data.series.length === 1) { var d = data.series[0]; var sh = d.shown || d.fn; if (sh === 'count') return T(env, 'Rows', 'पंक्तियाँ'); if (sh === 'pct') return d.mname || d.name; return d.col < 0 ? T(env, 'Rows', 'पंक्तियाँ') : fnLabel(sh, env.hi) + ' — ' + (d.mname || d.name); }
     return '';
   }
-  function cartesianGrid(spec, env, nCats, horizontal) { return { left: 12, right: horizontal ? 30 : 18, top: spec.title ? 56 : 40, bottom: (nCats > 14 ? 74 : 44) + (spec.noLegend ? 0 : 6), containLabel: true }; }
+  function cartesianGrid(spec, env, nCats, horizontal) { return { left: horizontal || nCats <= 5 ? 12 : 30, right: horizontal ? 30 : 18, top: spec.title ? 56 : 40, bottom: (nCats > 14 ? 74 : 44) + (spec.noLegend ? 0 : 6), containLabel: true }; }
 
   // ------------------------------------------------------------ builders
   function seriesFrom(data, kind, spec, extra) {
