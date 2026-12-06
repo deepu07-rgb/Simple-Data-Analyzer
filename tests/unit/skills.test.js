@@ -37,13 +37,15 @@ test('clean: levels with FIXED / c suffixes are grouped, but not ticked in advan
   assert.equal(CL.SAFE.suffix, 0);
 });
 
-test('clean: English and Hindi twins and codes in brackets are the same thing, ticked in advance', () => {
+test('clean: English and Hindi twins are the same thing, ticked in advance; a code in brackets is grouped but NOT ticked', () => {
   const CL = load(['web/js/tasks/57-skills.js', 'web/js/tasks/58-skill-clean.js']).clean;
   const g = plain(CL.groups([{ v: 'Constable-कान्सटेबल', n: 1800 }, { v: 'कान्सटेबल', n: 407 }, { v: 'Constable', n: 179 }, { v: 'Constable (2055001091001)', n: 5 }, { v: 'Police inspector', n: 26 }, { v: 'Head Constable', n: 30 }]));
   assert.equal(g.length, 1);
   assert.equal(g[0].members.length, 4);
-  assert.ok(CL.SAFE[g[0].type]);
+  assert.equal(g[0].type, 'code'); assert.ok(!CL.SAFE[g[0].type]);
   assert.ok(!g[0].members.some(m => m.v === 'Head Constable'));
+  const twins = plain(CL.groups([{ v: 'Constable-कान्सटेबल', n: 1800 }, { v: 'कान्सटेबल', n: 407 }, { v: 'Constable', n: 179 }, { v: 'Clerk', n: 9 }]));
+  assert.equal(twins.length, 1); assert.equal(twins[0].type, 'script'); assert.ok(CL.SAFE.script);
 });
 
 test('clean: capital letters, spaces and a one-letter slip', () => {

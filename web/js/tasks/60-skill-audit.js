@@ -53,8 +53,7 @@
       add('pan' + i, 'PAN not in the PAN form', 'PAN सही रूप में नहीं', bad);
     });
     // far from the others of the same group
-    var gi = -1, gH = H.map(String);
-    gH.forEach(function (h, i) { if (gi >= 0 || !GROUPH.test(h) || idCols.indexOf(i) >= 0) return; var d = {}; col(i).forEach(function (v) { if (!blank(v)) d[String(v)] = 1; }); var k = Object.keys(d).length; if (k >= 2 && k <= 60) gi = i; });
+    var gH = H.map(String), gi = S.groupCol({ H: H }, 'level', function (i) { if (idCols.indexOf(i) >= 0) return false; var d = {}; col(i).forEach(function (v) { if (!blank(v)) d[String(v)] = 1; }); var k = Object.keys(d).length; return k >= 2 && k <= 60; });
     if (gi >= 0) gH.forEach(function (h, i) {
       if (i === gi || !PAYH.test(h) || idCols.indexOf(i) >= 0) return;
       var nums = col(i).map(num), good = nums.filter(function (x) { return x !== null; }).length; if (good < 0.8 * R.filter(function (r) { return !blank(r[i]); }).length || good < 20) return;
@@ -63,7 +62,7 @@
       Object.keys(groups).forEach(function (g) {
         var arr = groups[g]; if (arr.length < 10) return; var xs = arr.map(function (a) { return a.x; }).sort(function (a, b) { return a - b; }), q1 = quant(xs, 0.25), q3 = quant(xs, 0.75), med = quant(xs, 0.5), iqr = q3 - q1;
         var lo = iqr > 0 ? q1 - 3 * iqr : med * 0.5, hi = iqr > 0 ? q3 + 3 * iqr : med * 2;
-        arr.forEach(function (a) { if (a.x < lo || a.x > hi) items.push({ row: a.r, col: i, why: T(S.plain(a.x) + ' in ' + h + ' where the other ' + g + ' (' + arr.length + ' people) are mostly between ' + S.plain(Math.round(q1)) + ' and ' + S.plain(Math.round(q3)), S.plain(a.x) + ' (' + h + '): ' + g + ' के बाक़ी ' + arr.length + ' लोग ज़्यादातर ' + S.plain(Math.round(q1)) + ' से ' + S.plain(Math.round(q3)) + ' के बीच') }); });
+        arr.forEach(function (a) { if (a.x < lo || a.x > hi) items.push({ row: a.r, col: i, why: T(S.plain(a.x) + ' in ' + h + ' while the ' + arr.length + ' people with ' + gH[gi] + ' “' + g + '” are mostly between ' + S.plain(Math.round(q1)) + ' and ' + S.plain(Math.round(q3)), S.plain(a.x) + ' (' + h + '): ' + gH[gi] + ' “' + g + '” वाले ' + arr.length + ' लोग ज़्यादातर ' + S.plain(Math.round(q1)) + ' से ' + S.plain(Math.round(q3)) + ' के बीच') }); });
       });
       add('out' + i, h + ' far from the others of the same ' + gH[gi], h + ' उसी ' + gH[gi] + ' के बाक़ी लोगों से बहुत दूर', items);
     });

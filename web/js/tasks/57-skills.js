@@ -24,6 +24,14 @@
   S.plain = function (n) { return Number(n).toLocaleString('en-IN'); };
   S.letter = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
   S.colIndex = function (letters) { var n = 0; String(letters).toUpperCase().split('').forEach(function (ch) { n = n * 26 + (ch.charCodeAt(0) - 64); }); return n - 1; };
+  // the column that says which group a person is in (pay level, designation …): the one the question names, else a pay level / matrix, then a level, then a grade, then a designation
+  var TIERS = { level: [/matrix|मेट्रिक्स|मैट्रिक्स|metric/i, /level|लेवल|स्तर/i, /grade|ग्रेड|scale|स्केल/i, /rank|cadre|category|श्रेणी/i, /designation|post\b|पद/i], designation: [/designation|post\b|पद/i, /rank|cadre|category|श्रेणी/i, /matrix|मेट्रिक्स|मैट्रिक्स|level|लेवल|स्तर|grade|ग्रेड/i] };
+  S.groupCol = function (ctx, q, okCol) {
+    var H = ctx.H.map(String), ask = /\b(designation|post|rank|cadre)\b|पद/i.test(String(q || '')) && !/\b(level|grade|matrix)\b|लेवल|स्तर/i.test(String(q || '')) ? 'designation' : 'level';
+    var tiers = TIERS[ask];
+    for (var t = 0; t < tiers.length; t++) { for (var i = 0; i < H.length; i++) { if (!tiers[t].test(H[i]) || (okCol && !okCol(i))) continue; return i; } }
+    return -1;
+  };
   S.undoDepth = function () { try { return undoStack.length; } catch (e) { return 0; } };
   S.undoTo = function (depth) { try { while (undoStack.length > depth) undoAction(); } catch (e) { /* nothing more to undo */ } };
 

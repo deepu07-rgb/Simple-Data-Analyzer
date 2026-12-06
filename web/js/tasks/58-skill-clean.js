@@ -3,7 +3,7 @@
  * The chat looks at the values of a column (never at numbers), finds the ones that are the same thing written differently and shows them in groups
  * with their counts. Nothing changes until the person ticks what to merge and taps; Undo brings every cell back.
  *   same           capital letters, spaces, hyphens: “Head constable” / “HEAD  CONSTABLE”
- *   code           a code in brackets after the words: “Constable (2055001091001)” / “Constable”
+ *   code           a code in brackets after the words: “Constable (2055001091001)” / “Constable” — not ticked in advance: two codes may be two different posts
  *   script         the same name in English and Hindi: “Constable-कान्सटेबल” / “Constable” / “कान्सटेबल”
  *   suffix         L5-FIXED / L5, L11c / L11: they MAY be different things (fixed pay is not scale pay), so these are not ticked in advance
  *   spelling       one letter different in a long word with a much rarer twin: “Sub-inspecter” / “Sub-inspector”
@@ -61,12 +61,13 @@
     Object.keys(buckets).forEach(function (r) {
       var ms = buckets[r]; if (ms.length < 2) return;
       var w = why[r] || {}, type = w.suffix ? 'suffix' : w.spelling ? 'spelling' : w.script ? 'script' : w.code ? 'code' : 'same';
+      if ((type === 'same' || type === 'script') && ms.some(function (m) { return codeless(m.v) !== String(m.v).trim(); })) type = 'code';      // a code in brackets (a post code, a DDO code) may tell two posts apart: never merged unless the person ticks it
       var canon = ms.slice().sort(function (a, b) { return penalty(a.v) - penalty(b.v) || b.n - a.n; })[0];
       out.push({ type: type, members: ms.slice().sort(function (a, b) { return b.n - a.n; }), canon: canon.v, cells: ms.reduce(function (s, m) { return s + (m.v === canon.v ? 0 : m.n); }, 0) });
     });
     return out.sort(function (a, b) { return b.cells - a.cells; });
   };
-  CL.SAFE = { same: 1, code: 1, script: 1, spelling: 0, suffix: 0 };      // ticked in advance
+  CL.SAFE = { same: 1, code: 0, script: 1, spelling: 0, suffix: 0 };      // ticked in advance
 
   function columnValues(ctx, ci) {
     var c = {}; ctx.R.forEach(function (r) { var v = r[ci]; if (v === null || v === undefined) return; v = String(v); if (v.trim() === '') return; c[v] = (c[v] || 0) + 1; });
@@ -108,7 +109,7 @@
         sections = sections.slice(0, r.col >= 0 ? 1 : 4);
       }
       if (!sections.length) return Promise.resolve(void S.card(title, S.head(T('No variants found', 'कोई अलग-अलग लिखे मान नहीं मिले')) + S.say(T('Every value in ' + (r.col >= 0 ? 'column ' + S.letter(r.col) : 'the columns I looked at') + ' is written one way. (Capital letters, spaces, hyphens, codes in brackets, English/Hindi twins and one-letter slips were checked.)', 'हर मान एक ही तरह लिखा है। (अक्षरों का आकार, खाली जगह, हाइफ़न, कोष्ठक के कोड, अंग्रेज़ी/हिंदी जोड़े और एक अक्षर की भूल जाँची गईं।)'))));
-      var TYPE = { same: T('same, written differently', 'वही, अलग तरह लिखा'), code: T('a code added in brackets', 'कोष्ठक में कोड'), script: T('English and Hindi', 'अंग्रेज़ी और हिंदी'), suffix: T('may be a different thing — check', 'अलग चीज़ हो सकती है — जाँचें'), spelling: T('one letter different', 'एक अक्षर अलग'), manual: T('as you asked', 'आपके कहे अनुसार') };
+      var TYPE = { same: T('same, written differently', 'वही, अलग तरह लिखा'), code: T('has a code in brackets — the codes may differ, check', 'कोष्ठक में कोड — कोड अलग हो सकते हैं, जाँचें'), script: T('English and Hindi', 'अंग्रेज़ी और हिंदी'), suffix: T('may be a different thing — check', 'अलग चीज़ हो सकती है — जाँचें'), spelling: T('one letter different', 'एक अक्षर अलग'), manual: T('as you asked', 'आपके कहे अनुसार') };
       var gid = 0, html = S.head(r.kind === 'merge' ? T('Merge these values', 'ये मान मिलाएँ') : T('Values that look like the same thing', 'ऐसे मान जो एक ही चीज़ लगते हैं')) +
         S.say(T('Tick what to merge. In each group the chosen spelling replaces the others; the count is the number of cells that change. Nothing changes until you tap, and Undo brings every cell back.', 'जो मिलाना है उस पर निशान लगाएँ। हर समूह में चुनी वर्तनी बाक़ी की जगह लेगी; गिनती बदलने वाली सेल की है। दबाने तक कुछ नहीं बदलता, Undo सब लौटा देता है।')) +
         '<style>.cc-g{border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:6px 8px;margin:6px 0}.cc-g label{display:block}.cc-g select{max-width:100%}.cc-t{font-size:11px;opacity:.75}</style>';

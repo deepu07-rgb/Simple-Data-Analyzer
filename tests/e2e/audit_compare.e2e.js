@@ -50,7 +50,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m
   const mL5 = mean(grp('L5').filter(r => r[4] === 'Male').map(r => num(r[3]))), fL5 = mean(grp('L5').filter(r => r[4] === 'Female').map(r => num(r[3])));
   ok(/Female compared with Male, at the same Pay level/.test(t), 'the gender comparison within level is shown', t);
   ok(new RegExp('L5\\s+' + n('L5', 'Male') + '\\s+' + Math.round(mL5).toLocaleString('en-IN') + '\\s+' + n('L5', 'Female') + '\\s+' + Math.round(fL5).toLocaleString('en-IN')).test(t), 'L5: people and averages for each gender match the file', t);
-  ok(/too few people/.test(t) === (n('L8', 'Female') < 10 || n('L8', 'Male') < 10), 'a level with fewer than 10 of a gender shows no gap', t);
+  ok(/not listed/.test(t) === (n('L8', 'Female') < 10 || n('L8', 'Male') < 10) && !/\bL8\s+\d+\s+[\d,]+\s+3\s/.test(t), 'a level with fewer than 10 of a gender shows no gap (it is named as not listed)', t);
   ok(/mixes levels/.test(t), 'the answer says the all-together line mixes levels');
 
   await ask('how much does basic pay vary within each level', 900);
