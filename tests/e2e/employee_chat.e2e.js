@@ -4,6 +4,7 @@
  *   2. employee ID  -> that employee's basic pay, grade pay and pay level
  *   3. "kul kitne karmachari … level L10"                 (typos and Hinglish)  -> a count of employees
  *   4. "kult kitne karmachari … basic salar 55000 se jyada" (typos and Hinglish) -> a count above a number
+ *   5. "column D (the pay level), exactly 10 → on top, A–Z" moves them (Undo, keep-only, Excel download)
  * Every figure is worked out below from the same data that is written to the file. No data of a real office is used.
  *   STELLURA_HOME=/tmp/stl-home PORT=5086 python app.py ;  BASE=http://127.0.0.1:5086 node tests/e2e/employee_chat.e2e.js
  */
@@ -20,7 +21,7 @@ G.push(['', 'NICU ID', '', '', '', '', '', '', '']);
 G.push(['1', '2', '2(a)', '3', '4', '5', '6', '7', '8']);
 const emp = [];
 for (let i = 0; i < N; i++) {
-  const lv = LEVELS[i % 5], gp = GRADE[i % 5], bp = BASIC[i % 5], id = 'RJJO20' + String(1000 + i).padStart(8, '0');
+  const lv = i === 7 ? 'L100' : i === 11 ? 'L1' : LEVELS[i % 5], gp = GRADE[i % 5], bp = BASIC[i % 5], id = 'RJJO20' + String(1000 + i).padStart(8, '0');
   emp.push({ id, lv, gp, bp, name: 'EMPLOYEE ' + (i + 1) });
   G.push([String(i + 1), id, 'EMPLOYEE ' + (i + 1), lv, String(gp), String(bp), i % 2 ? 'Female' : 'Male', i % 7 ? 'No' : 'Yes', 'No']);
   const b = Array(W).fill(''); b[1] = '(' + (1226000 + i) + ')'; G.push(b);
@@ -76,6 +77,28 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m
   // ---- 4. basic pay above 55000 (typos: kult, salar)
   const q3 = await ask('kult kitne karmachari hae jinki basic salar 55000 se jyada hae');
   ok(new RegExp('\\b' + nOver + '\\b.*of ' + N + ' employees').test(q3), 'basic pay above 55,000 → ' + nOver + ' of ' + N + ' employees', q3);
+
+  // ---- 5. “column D (pay level; F in the real file), level exactly 10 → on top, A–Z, then download” (L100 and L1 are not level 10)
+  const q4 = await ask('check column D where the paymatrix is mentioned i want only those employees list on the top and that too in alphabetical order who have Paymatric Level exactly 10 rearrange the excel so that i can download it in pdf or excel again');
+  ok(new RegExp('\\b' + nL10 + ' of ' + N + ' rows have exactly 10 in column D').test(q4) && /Matched values: "L10"/.test(q4) && !/L100|"L1"/.test(q4), 'column D, exactly 10 → ' + nL10 + ' rows (L100 and L1 are not level 10)', q4);
+  ok((await shape()).rows === N && true, 'the preview changes nothing yet');
+  const before2 = await page.evaluate(() => rawData.map(r => r[2]).join('|'));
+  await page.click('[data-ro-top]'); await page.waitForTimeout(1500);
+  const moved = await page.evaluate(() => ({ lv: rawData.map(r => r[3]), nm: rawData.map(r => r[2]), serial: rawData.map(r => r[0]) }));
+  const top = moved.nm.slice(0, nL10), sortedTop = top.slice().sort((a, z) => a.localeCompare(z, undefined, { sensitivity: 'base', numeric: true }));
+  ok(moved.lv.slice(0, nL10).every(v => v === 'L10') && moved.lv.slice(nL10).every(v => v !== 'L10'), 'every L10 employee is on top, nobody else is among them');
+  ok(JSON.stringify(top) === JSON.stringify(sortedTop), 'and they are in alphabetical order by name', top.slice(0, 5).join(', '));
+  const restBefore = before2.split('|').filter(n => !top.includes(n));
+  ok(JSON.stringify(moved.nm.slice(nL10)) === JSON.stringify(restBefore), 'the others follow in their old order');
+  ok(moved.serial.length === N && new Set(moved.nm).size === N, 'no employee is lost or doubled');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }).catch(() => null), page.click('[data-ro-xls]')]);
+  ok(dl && /\.xlsx$/.test(dl.suggestedFilename()), 'it can be downloaded as Excel from the same card', dl && dl.suggestedFilename());
+  await page.click('[data-ro-undo]'); await page.waitForTimeout(1200);
+  ok((await page.evaluate(() => rawData.map(r => r[2]).join('|'))) === before2, 'Undo brings the old order back');
+  await page.click('[data-ro-only]'); await page.waitForTimeout(1200);
+  ok((await shape()).rows === nL10 && await page.evaluate(() => rawData.every(r => r[3] === 'L10')), '“Keep only these” leaves just the ' + nL10 + ' L10 employees');
+  const q5 = await ask('bring employees with level exactly 99 to the top in alphabetical order, column D');
+  ok(/No row has exactly “99”/.test(q5), 'a level nobody has is said so, with the values that exist', q5);
 
   ok(errors.length === 0, 'no page errors ' + errors.join('|'));
   await browser.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
