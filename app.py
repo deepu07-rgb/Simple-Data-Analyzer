@@ -2791,6 +2791,22 @@ def compress(response):
 # Startup
 # ---------------------------------------------------------------------------
 
+def _free_port(host, wanted, tries=40):
+    """The wanted port if nothing is using it, else the next free one (another program may already hold 5000:
+    on a Mac, AirPlay does). Returns None only when none of `tries` ports in a row is free."""
+    import socket
+    for port in range(wanted, wanted + tries):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind((host, port))
+            return port
+        except OSError:
+            continue
+        finally:
+            s.close()
+    return None
+
+
 def _open_browser():
     """Open the default browser after a short delay."""
     import time
@@ -2801,12 +2817,16 @@ def _open_browser():
 if __name__ == "__main__":
     import multiprocessing
     multiprocessing.freeze_support()   # the AI model runs in its own process (also in the packaged .exe)
+    _wanted = PORT
+    PORT = _free_port(HOST, _wanted) or _wanted
+    if PORT != _wanted:
+        print(f"\n  Port {_wanted} is already used by another program, so Stellura is using port {PORT} instead.")
     print()
     print("  +------------------------------------------------------+")
     print("  |   Stellura (स्टेल्यूरा) v2.3 - Backend          |")
     print("  |   Intelligent Data Analyzer — Made in India          |")
     print("  +------------------------------------------------------+")
-    print(f"  |  Server  : http://localhost:{PORT}  (this PC only)       |")
+    print(f"  |  Server  : http://localhost:{PORT}".ljust(57) + "|")
     print(f"  |  AI Model: {OLLAMA_MODEL} (local, offline)        |")
     print("  |  Dev: Neeraj Purohit, purohitneeraj87@gmail.com      |")
     print("  |  Press Ctrl+C to stop                                |")

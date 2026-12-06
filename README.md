@@ -7,8 +7,9 @@ Free, offline, bilingual (Hindi / English) data analysis for offices. Your data 
 ```bash
 pip install -r requirements.txt
 python tools/build.py     # optional: app.py builds on demand
-python app.py            # http://127.0.0.1:5000  (this PC only)
+python app.py            # http://127.0.0.1:5000  (this PC only; if 5000 is taken it says which port it uses instead)
 ```
+To choose the port yourself: `PORT=5050 python app.py` (Windows: `set PORT=5050` then `python app.py`).
 
 Windows users run `start.bat` (installs the local AI engine on first run) and `stop.bat`.
 The server listens on this PC only. To let other PCs on the office network connect, set `STELLURA_HOST=0.0.0.0` deliberately.
