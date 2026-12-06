@@ -474,7 +474,7 @@
   }
   function reorderRead(raw, text, ctx) {
     var both = raw + ' ' + text;
-    if (!ONTOP.test(both) || !ORDERW.test(both) && !/\b(only|list)\b/i.test(both)) return null;
+    if (!ONTOP.test(both) || !ORDERW.test(both) && !/\b(only|list)\b/i.test(both) && !/\b(?:bring|move|put|shift|push)\b[^.]{0,80}\b(?:to|at|on)\s+(?:the\s+)?top\b/i.test(both)) return null;
     if (/\b(chart|graph|dashboard|how\s+many|count|average|total)\b|कितने/i.test(both)) return null;
     // which value: “exactly 10”, “level 10”, “L10”
     var vm = /(?:exactly|equal(?:s)?(?:\s+to)?|level|lvl|is|=)\s+["'“]?([A-Za-z]{0,2}-?\d{1,4})["'”]?(?![\d\w])/i.exec(raw) || /\b([A-Za-z]-?\d{1,3})\b/.exec(raw);

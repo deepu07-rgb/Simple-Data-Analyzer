@@ -94,4 +94,10 @@
 @file js/tasks/55-table-source.js
 @file js/tasks/56-insight-agent.js
 @file js/tasks/49-chat-dashboard.js
+@file js/tasks/57-skills.js
+@file js/tasks/58-skill-clean.js
+@file js/tasks/59-skill-recipes.js
+@file js/tasks/60-skill-audit.js
+@file js/tasks/61-skill-compare.js
+@file js/tasks/62-voice.js
 @file html/90-tail.html

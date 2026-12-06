@@ -439,6 +439,7 @@
     pin: function (i) { return pins()[i]; },
     update: function (i, patch) { var p = pins()[i]; if (!p) return false; Object.keys(patch).forEach(function (k) { p[k] = patch[k]; }); savePins(); again(); return true; },
     tiles: function () { loadDash(); return B.dash.tiles.slice(); },
+    tileValues: function () { return kpis(); },
     setTiles: function (a) { loadDash(); B.dash.tiles = a || []; saveDash(); again(); },
     addTile: function (t) { loadDash(); B.dash.tiles.push(t); saveDash(); again(); return B.dash.tiles.length; },
     removeTile: function (i) { loadDash(); var t = B.dash.tiles.splice(i, 1)[0]; saveDash(); again(); return t ? t.label : null; },

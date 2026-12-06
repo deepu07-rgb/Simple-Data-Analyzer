@@ -604,5 +604,15 @@
     if (STL.logStep) try { STL.logStep('agent', { en: 'Rearranged the rows', hi: 'पंक्तियाँ नए क्रम में रखीं' }, { en: why || '', hi: why || '' }, {}); } catch (e) { /* the log is optional */ }
     return { rows: rawData.length };
   };
+  // replace values in some columns: changes = [{ col, map: { 'L5-FIXED': 'L5' } }] (the cell text must match exactly). One Undo step.
+  AG.replaceValues = function (changes, why) {
+    if (!grid()) throw new Error('No table is open.');
+    pushUndo(); var cells = 0;
+    changes.forEach(function (ch) { var map = ch.map || {}; rawData.forEach(function (r) { var v = r[ch.col]; if (v === null || v === undefined) return; var k = String(v); if (Object.prototype.hasOwnProperty.call(map, k) && map[k] !== k) { r[ch.col] = map[k]; cells++; } }); });
+    filteredData = null; showTable(); try { populatePanelSelects(); } catch (e) { /* panel lists are optional */ }
+    try { autoSave(); } catch (e) { /* storage full is reported by autoSave */ }
+    if (STL.logStep) try { STL.logStep('agent', { en: 'Merged variant values', hi: 'अलग-अलग लिखे मान मिलाए' }, { en: why || '', hi: why || '' }, {}); } catch (e) { /* the log is optional */ }
+    return { cells: cells };
+  };
   AG.esc = esc;
 })(typeof window !== 'undefined' ? window : globalThis);
