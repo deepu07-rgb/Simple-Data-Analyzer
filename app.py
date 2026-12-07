@@ -1498,6 +1498,9 @@ def _build_slot_prompt(slot, facts, language):
         "- Maximum 60 words.\n"
         "- Every number MUST appear in GROUNDED FACTS above.\n"
         "- No markdown, headers, asterisks, or JSON.\n"
+        "- Money is in Indian rupees: write numbers plainly or with the rupee sign, NEVER a dollar sign.\n"
+        "- Describe only what the facts show. Do NOT advise raising, cutting or changing anyone's pay or staffing; "
+        "suggest only checks a reviewer can do (compare groups, look at the highest and lowest values, confirm blanks).\n"
         "- Output ONLY plain prose.\n\nWrite now:"
     )
 
@@ -1527,7 +1530,7 @@ def ai_report_slots():
             try:
                 raw         = _call_ollama(_build_slot_prompt(slot, facts, language),
                                            f"Generate the {slot}.", num_predict=220)
-                slots[slot] = _validate_slot(raw, allowed)
+                slots[slot] = _validate_slot(raw, allowed).replace("$", "₹")
             except RuntimeError:
                 raise
             except Exception:
