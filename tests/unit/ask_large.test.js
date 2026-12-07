@@ -55,3 +55,9 @@ test('“not retired” / “except Jaipur” leave the value OUT; where that ca
   const plainQ = ask('how many retired'); assert.deepEqual(plain(plainQ.conds), [{ col: 9, value: 'Retired' }]);
   const a = ask('average basic pay not retired'); assert.equal(a.intent, 'none'); assert.ok(a.final); assert.match(a.say, /not Retired/);
 });
+
+test('split / breakdown of one column counts its values; “place” and “staff” are district and rows', () => {
+  for (const q of ['give me the gender split', 'breakdown of gender', 'gender composition']) { const r = ask(q); assert.equal(r.intent, 'count_by', q); assert.equal(name(r.x), 'Gender', q); }
+  const t = ask('which place has least staff'); assert.equal(t.intent, 'top'); assert.equal(name(t.x), 'District'); assert.equal(t.sort, 'asc');
+  assert.equal(ask('pay distribution').intent, 'dist');                                  // a number's spread is still a histogram
+});

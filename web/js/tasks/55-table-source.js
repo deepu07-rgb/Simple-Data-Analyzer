@@ -24,6 +24,7 @@
   function text(v) { return String(v == null ? '' : v).trim(); }
   function agg(list, y, fn) {
     if (y === undefined || y < 0 || fn === 'count') return list.length;
+    if (fn === 'median' || fn === 'min' || fn === 'max') { var v = []; list.forEach(function (rd) { var x = CH.num(rd[y]); if (x !== null) v.push(x); }); if (!v.length) return null; if (fn === 'min') return v.reduce(function (a, b) { return b < a ? b : a; }, v[0]); if (fn === 'max') return v.reduce(function (a, b) { return b > a ? b : a; }, v[0]); v.sort(function (a, b) { return a - b; }); return (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2; }
     var s = 0, n = 0; list.forEach(function (rd) { var x = CH.num(rd[y]); if (x !== null) { s += x; n++; } }); return fn === 'avg' ? (n ? s / n : null) : s;
   }
   function meets(rd, c) {
@@ -78,7 +79,7 @@
       count: function (conds) { return call({ measures: [{ col: -1, fn: 'count' }] }, conds).then(function (r) { return r.matched; }); },
       total: function (y, fn, conds) {
         var sc = BC.scope(), f = sc.filters.slice(); (conds || []).forEach(function (c) { f.push({ col: c.col, op: c.op, value: c.value, value2: c.value2 }); });
-        return BC.api(url(), { kind: 'scalar', y: y, fn: fn === 'avg' || fn === 'median' ? fn : 'sum', conds: [], search: sc.search, filters: f }).then(function (r) { return { v: num(r.value, fn), nv: r.n }; });
+        return BC.api(url(), { kind: 'scalar', y: y, fn: fn === 'avg' || fn === 'median' || fn === 'min' || fn === 'max' ? fn : 'sum', conds: [], search: sc.search, filters: f }).then(function (r) { return { v: num(r.value, fn), nv: r.n }; });
       },
       groups: function (g, y, fn, conds) {
         return call({ x: g, measures: [measure(y, fn), { col: -1, fn: 'count' }] }, conds).then(function (r) {

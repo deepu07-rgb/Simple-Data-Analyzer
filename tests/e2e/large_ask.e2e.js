@@ -27,6 +27,14 @@ const Q = [
   ['is there any pay difference between male and female employees', { nums: [avg(M.map(pay)), avg(F.map(pay))] }],
   ['how many female employees in Jaipur', { ints: [F.filter(r => r[5] === 'Jaipur').length] }],
   ['tell me the headcount of Kota', { ints: [rows.filter(r => r[5] === 'Kota').length] }],      // must not carry “female” or “Jaipur” over from the question before
+  ['give me the gender split', { ints: [F.length, M.length] }],
+  ['which place has least staff', { ints: [Math.min(...DIST.map(d => byD[d].length))], words: [DIST.slice().sort((a, b) => byD[a].length - byD[b].length)[0]] }],
+  ['how many employees have the same basic pay as employee RJ0000500', { ints: [rows.filter(r => r[8] === rows[499][8]).length] }],
+  ['which designation has more than 1400 employees', { words: DES.filter(d => rows.filter(r => r[3] === d).length > 1400) }],
+  ['how many districts have fewer than 1000 employees', { ints: [DIST.filter(d => byD[d].length < 1000).length] }],
+  ['districts with average basic pay above ' + Math.round(avg(P)), { words: DIST.filter(d => avg(byD[d]) > Math.round(avg(P))) }],
+  ['what is the pay range', { ints: [Math.min(...P), Math.max(...P)] }],
+  ['who has the highest basic pay', { ints: [Math.max(...P)], words: [rows.find(r => pay(r) === Math.max(...P))[1]] }],
   ['how many joined in 2010', { ints: [rows.filter(r => yr(r) === 2010).length] }],
   ['how many employees joined after 2015', { ints: [rows.filter(r => yr(r) > 2015).length] }],
   ['how many employees joined before 2005', { ints: [rows.filter(r => yr(r) < 2005).length] }],
@@ -58,6 +66,7 @@ async function session(browser, big) {
   [['normal file', a], ['Large File', b]].forEach(([label, s]) => Q.forEach(([q, want], i) => {
     const t = s.out[i], ns = numsIn(t), miss = [];
     (want.ints || []).forEach(v => { if (!ns.includes(v)) miss.push('int ' + v); });
+    (want.words || []).forEach(w => { if (!t.toLowerCase().includes(String(w).toLowerCase())) miss.push('word ' + w); });
     (want.nums || []).forEach(v => { if (!ns.some(x => Math.abs(x - v) <= Math.abs(v) * 0.0005 + 0.006)) miss.push('num ' + v.toFixed(2)); });
     ok(!miss.length, label + ': “' + q + '”', 'missing ' + miss.join(', ') + ' in: ' + t.slice(0, 300));
   }));
