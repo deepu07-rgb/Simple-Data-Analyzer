@@ -156,7 +156,7 @@ python tools/build.py
 python tools/make_license_txt.py
 ```
 
-Then open `installer/Stellura.iss` in Inno Setup 6.3+ and press Compile (output: `installer/Output/Stellura-Setup-<version>.exe`). The script stops with a message if the packages are missing. `runtime/python/Lib/` is not committed. After compiling, install on a clean Windows PC that has no Python and run **More → About & Terms → Check my installation**.
+Then make the installer with NSIS 3 (`makensis`, free; on Linux/macOS/Windows): `python tools/make_installer.py` (or `makensis installer/Stellura.nsi`). Output: `installer/Output/Stellura-Setup-<version>.exe`. The installer needs no administrator rights, shows the Terms of Use / EULA (English + Hindi) for acceptance, installs for the current user, and adds Start Menu and Desktop icons and an uninstaller. The script stops with a message if the packages are missing. `runtime/python/Lib/` is not committed. After building, install on a clean Windows PC that has no Python and run **More → About & Terms → Check my installation**.
 
 ## Layout
 

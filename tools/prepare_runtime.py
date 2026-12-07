@@ -9,7 +9,7 @@ embeddable Python's python311._pth so Python looks there and in the Stellura fol
     python tools/prepare_runtime.py            # download, install, patch, then check
     python tools/prepare_runtime.py --check    # only check what is there (no internet)
 
-Run it BEFORE building the installer (installer/Stellura.iss stops with a message if the packages are missing).
+Run it BEFORE building the installer (installer/Stellura.nsi stops with a message if the packages are missing).
 The result is about 300 MB and is not committed to git (see .gitignore)."""
 import argparse
 import re

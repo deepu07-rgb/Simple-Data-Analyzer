@@ -48,5 +48,5 @@ def test_the_app_links_to_both_pages():
 
 
 def test_installer_ships_them():
-    iss = (ROOT / "installer" / "Stellura.iss").read_text(encoding="utf-8")
-    assert "troubleshooting.html" in iss and "Stellura-QuickStart.pdf" in iss
+    nsi = (ROOT / "installer" / "Stellura.nsi").read_text(encoding="utf-8")
+    assert "troubleshooting.html" in nsi and "Stellura-QuickStart.pdf" in nsi
