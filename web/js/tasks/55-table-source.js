@@ -27,6 +27,7 @@
     var s = 0, n = 0; list.forEach(function (rd) { var x = CH.num(rd[y]); if (x !== null) { s += x; n++; } }); return fn === 'avg' ? (n ? s / n : null) : s;
   }
   function meets(rd, c) {
+    if (c.op === 'between') { var bx = CH.num(rd[c.col]); return bx !== null && bx >= c.value && bx <= c.value2; }
     if (c.op === 'gt' || c.op === 'lt') { var x = CH.num(rd[c.col]); return x !== null && (c.op === 'gt' ? x > c.value : x < c.value); }
     return text(rd[c.col]).toLowerCase() === text(c.value).toLowerCase();
   }
@@ -66,7 +67,7 @@
     function url() { return '/api/engine/' + B.ds + '/chart'; }
     function body(extra, conds) {
       var sc = BC.scope(), f = sc.filters.slice();
-      (conds || []).forEach(function (c) { f.push({ col: c.col, op: c.op, value: c.value }); });
+      (conds || []).forEach(function (c) { f.push({ col: c.col, op: c.op, value: c.value, value2: c.value2 }); });
       return Object.assign({ kind: 'agg', maxCats: 5000, maxGroups: 60, rank: 'label' }, extra, { search: sc.search, filters: f });
     }
     function measure(y, fn) { return y === undefined || y < 0 || fn === 'count' ? { col: -1, fn: 'count' } : { col: y, fn: fn === 'avg' ? 'avg' : 'sum' }; }
@@ -76,8 +77,8 @@
       big: true, rows: B.matched !== undefined && B.matched !== null ? B.matched : B.total,
       count: function (conds) { return call({ measures: [{ col: -1, fn: 'count' }] }, conds).then(function (r) { return r.matched; }); },
       total: function (y, fn, conds) {
-        var sc = BC.scope(), f = sc.filters.slice(); (conds || []).forEach(function (c) { f.push({ col: c.col, op: c.op, value: c.value }); });
-        return BC.api(url(), { kind: 'scalar', y: y, fn: fn === 'avg' ? 'avg' : 'sum', conds: [], search: sc.search, filters: f }).then(function (r) { return { v: num(r.value, fn), nv: r.n }; });
+        var sc = BC.scope(), f = sc.filters.slice(); (conds || []).forEach(function (c) { f.push({ col: c.col, op: c.op, value: c.value, value2: c.value2 }); });
+        return BC.api(url(), { kind: 'scalar', y: y, fn: fn === 'avg' || fn === 'median' ? fn : 'sum', conds: [], search: sc.search, filters: f }).then(function (r) { return { v: num(r.value, fn), nv: r.n }; });
       },
       groups: function (g, y, fn, conds) {
         return call({ x: g, measures: [measure(y, fn), { col: -1, fn: 'count' }] }, conds).then(function (r) {

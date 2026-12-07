@@ -570,3 +570,37 @@ def test_pair_grid_single_columns_equal_fair_cells(eng):
     f0 = eng.fair_cells(i, 3, 0)["cells"]
     key = lambda cs: sorted((tuple(c["k"]), c["n"], round(c["sy"], 6)) for c in cs)
     assert key(g[0]["cells"]) == key(f0) and all(len(c["k"]) == 1 for c in g[1]["cells"])
+
+
+def test_scalar_highest_lowest_and_year_range_equal_python(eng):
+    """Highest / lowest of one number, and a count of dates between years (either end open), over every row."""
+    import datetime
+    r = random.Random(7)
+    rows = []
+    for k in range(3000):
+        d = datetime.date(1995, 1, 1) + datetime.timedelta(days=r.randrange(0, 365 * 30))
+        rows.append([r.choice(["Jaipur", "Kota"]), d.strftime(r.choice(["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"])), str(r.randrange(10000, 150000))])
+    i = eng.load_rows(["District", "Joined", "Pay"], rows, "yrs")["id"]
+    yr = []
+    for x in rows:
+        for f in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+            try:
+                yr.append(datetime.datetime.strptime(x[1], f).year); break
+            except ValueError:
+                continue
+    pay = [int(x[2]) for x in rows]
+    assert eng.scalar(i, 2, "max", [])["value"] == max(pay) and eng.scalar(i, 2, "min", [])["value"] == min(pay)
+    jp = [int(x[2]) for x in rows if x[0] == "Jaipur"]
+    assert eng.scalar(i, 2, "max", [{"col": 0, "value": "Jaipur"}])["value"] == max(jp)
+    assert eng.scalar(i, None, "count", [{"col": 1, "op": "years", "value": 2010, "value2": 2010}])["n"] == sum(y == 2010 for y in yr)
+    assert eng.scalar(i, None, "count", [{"col": 1, "op": "years", "value": 2016, "value2": None}])["n"] == sum(y >= 2016 for y in yr)
+    assert eng.scalar(i, None, "count", [{"col": 1, "op": "years", "value": None, "value2": 2004}])["n"] == sum(y <= 2004 for y in yr)
+    both = eng.scalar(i, None, "count", [{"col": 0, "value": "Kota"}, {"col": 1, "op": "years", "value": 2008, "value2": 2012}])["n"]
+    assert both == sum(2008 <= y <= 2012 and x[0] == "Kota" for x, y in zip(rows, yr))
+
+
+def test_scalar_not_equal_keeps_blank_rows(eng):
+    rows = [["Active"], ["Retired"], ["retired "], [""], ["Active"], ["Suspended"]]
+    i = eng.load_rows(["Status"], rows, "neq")["id"]
+    assert eng.scalar(i, None, "count", [{"col": 0, "op": "neq", "value": "Retired"}])["n"] == 4        # Active x2, blank, Suspended
+    assert eng.scalar(i, None, "count", [{"col": 0, "value": "Retired"}])["n"] == 1

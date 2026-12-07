@@ -129,7 +129,7 @@
     missing: /missing|blank|empty|null|\b(?:have|has|with|having)\s+(?:no|nil|without)\b|\bwithout\b|\bnot\s+(?:filled|entered|recorded|given)\b|कमी|खाली|रिक्त|दर्ज नहीं|भरा नहीं/i,
     why: /\b(what|which)\b.*\b(affect|influence|drive|decide|determine|cause|explain|matter|relate|lead to|go(es)? with|predict|behind)|\bwhy\b|\breasons?\b|\bfactors?\b|\bdepends?\b|\bwhat makes\b|\bdrivers?\b|कारण|क्यों|प्रभावित|निर्भर|तय करता|किससे जुड़ा/i,
     fair: /\b(does|do|did|is|are|will|can)\b.*\b(affect|impact|influence|change|improve|increase|reduce|raise|lower|decrease|differ|different|better|worse|higher|lower|matter|help|hurt)\b|\b(do|does|did|are|is)\b.*\b(get|have|make|earn|give|receive|score)\b.*\b(more|less|higher|lower|fewer|better|worse)\b|\beffect of\b|\bimpact of\b|\bdifference (between|in|of)\b|\bcompare|\bversus\b|\bvs\.?\b|\breal difference|\bsignificant|तुलना|अंतर|असर|प्रभाव डाल|बढ़ाता|घटाता/i,
-    top: /\b(highest|lowest|biggest|smallest|largest|best|worst|top|bottom|most|least|maximum|minimum)\b|सबसे (अधिक|ज़्यादा|ज्यादा|कम|बड़ा|छोटा)|सर्वाधिक|न्यूनतम/i,
+    top: /\b(highest|lowest|biggest|smallest|largest|best|worst|top|bottom|most|least|fewest|maximum|minimum)\b|सबसे (अधिक|ज़्यादा|ज्यादा|कम|बड़ा|छोटा)|सर्वाधिक|न्यूनतम/i,
     agg: /\b(average|mean|typical|typically|usually|normally|total|sum|median|avg)\b|औसत|कुल|योग|माध्यिका/i,
     distinct: /\b(different|distinct|unique|separate)\b|अलग/i,
     count: /\bhow many\b|\bnumber of\b|\bcount\b|\b(share|percentage|percent|proportion|fraction|%)\s+of\s+(the\s+)?(rows|records|entries|people|persons|cases|applicants|customers|students|employees|accounts|months)\b|कितने|कितनी|गिनती/i,
@@ -142,7 +142,7 @@
     by: /\b(by|per|for each|in each|across|wise)\b|-wise|(?<!परि)वार(?=\s|$|[?।])|के अनुसार|अनुसार|के हिसाब से|हर|प्रत्येक/i
   };
   // words that name the rows themselves: “how many patients” counts rows even when a column is called Patient_Type
-  var ROWNOUN = /^(row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case|trip|ride|order|transaction|visit|ticket|booking|complaint|claim|incident)\w*$/;
+  var ROWNOUN = /^(headcount|strength|manpower|workforce|row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case|trip|ride|order|transaction|visit|ticket|booking|complaint|claim|incident)\w*$/;
   var BAD = /^(high|yes|true|1|severe|bad|fail|failed|churn|churned|default|defaulted|positive|critical|poor|late|dropout|risk|y)$/i;
   function pickValue(col, hint) { if (hint) return hint; var v = (col.vals || []).filter(function (x) { return BAD.test(x); })[0]; return v || null; }
   function sayList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
@@ -166,7 +166,7 @@
     named = named.filter(function (x) { return !(x.toks && x.toks.length && x.cover < 0.99 && x.toks.every(function (k) { return isRowNoun(qw[k] || ''); }) && (countW || !aggW)); });
     named.sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; });
     // “sales” is the column बिक्री; it must not also name बिक्री प्रकार, which matches only through that one shared word (“sale type” still names it: both words match)
-    named = named.filter(function (y) { return !(y.toks && y.toks.length && y.cover < 0.6 && y.c.words.length > 1 && named.some(function (x) { return x !== y && x.cover >= 0.8 && x.cover > y.cover + 0.3 && x.c.words.length < y.c.words.length && x.toks && x.toks.length && y.toks.every(function (k) { return x.toks.indexOf(k) >= 0; }); })); });
+    named = named.filter(function (y) { return !(y.toks && y.toks.length && y.cover < 0.6 && y.c.words.length > 1 && named.some(function (x) { return x !== y && x.cover >= 0.8 && x.cover > y.cover + 0.3 && x.c.words.length <= y.c.words.length && x.toks && x.toks.length && y.toks.every(function (k) { return x.toks.indexOf(k) >= 0; }); })); });
     // two numbers share a word (“total fare amount”: total_amount, fare_amount): the one the question names better wins
     named = named.filter(function (y, yi) { return !named.some(function (x, xi) { return xi < yi && x.phrase && !y.phrase && x.sc >= y.sc && x.c.measure && y.c.measure && (x.toks || []).some(function (k) { return (y.toks || []).indexOf(k) >= 0; }); }); });
     // “total fare by payment type”: “total” asks for a sum; it must not pick total_amount over fare_amount when another number is named by a real word
@@ -185,6 +185,10 @@
     var cols = named.slice(0, 4).sort(byPos).map(function (x) { return x.c; });
     // a value ("High", "Strict Ban") names its column too
     var vcols = []; vals.forEach(function (v) { if (!vcols.some(function (x) { return x.col === v.col; }) && !vals.some(function (w) { return w !== v && w.len > v.len && w.pos <= v.pos && w.col === v.col; })) vcols.push(v); });
+    // “how many are not retired”, “except Jaipur”: a value said after a “not” is a value to leave OUT, never one to count
+    var esc0 = function (t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    vcols.forEach(function (v) { var w = String(v.word || v.value); try { if (new RegExp('(?:\\b(?:not|non|except|excluding|exclude|other\\s+than|apart\\s+from|without|besides|neither)\\s+(?:the\\s+|a\\s+|an\\s+|in\\s+|from\\s+)?(?:\\w+\\s+)?' + esc0(w) + '(?![\\w])|' + esc0(w) + '\\s+(?:ko\\s+)?(?:chhod|chod)\\w*|' + esc0(w) + '\\s+को\\s+छोड़\\w*)', 'i').test(q)) v.neg = true; } catch (e) { /* no negation */ } });
+    var negV = vcols.filter(function (v) { return v.neg; });
     res.vals = vcols;
     vcols.forEach(function (v) { var c = cat[v.col]; if (!cols.some(function (x) { return x.i === c.i; })) cols.push(c); });
     res.cols = cols.map(function (c) { return c.name; });
@@ -210,6 +214,22 @@
       res.alts = res.alts.map(function (z) { var nm = z.col.name.replace(/_/g, ' '), re = new RegExp('\\b' + (z.word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\w*', 'i'); return { name: z.col.name, q: z.word && re.test(q) ? q.replace(re, nm) : q + ' ' + nm }; }).slice(0, 3);
       return res;
     }
+    // ---- a year said against a date column: "how many joined in 2010 / after 2015 / before 2005 / between 2008 and 2012" (counted over the dates, never read as "how many different dates")
+    function isAgg0n() { return RX.agg.test(q) && meas.length > 0; }
+    var YR = q.match(/\b(?:19|20)\d\d\b/g), dateCols = cat.filter(function (c) { return c.date; }), yc0 = cols.filter(function (c) { return c.date; })[0] || (dateCols.length === 1 ? dateCols[0] : null);
+    if (YR && yc0 && !ycol.length && !RX.by.test(q) && !RX.trend.test(q) && (RX.count.test(q) || countW || (aggW && meas.length && /\b(joined|join|hired|appointed|after|before|since|between|during|in)\b|के बाद|से पहले/i.test(q)))) {
+      var y1 = +YR[0], y2 = +YR[YR.length - 1], lo = null, hi = null, lab;
+      if (/\bbetween\b|\bfrom\b[^.]*\bto\b|\b(?:19|20)\d\d\s*(?:-|to|and|से)\s*(?:19|20)\d\d\b/i.test(q) && YR.length >= 2) { lo = Math.min(y1, y2); hi = Math.max(y1, y2); lab = 'is in ' + lo + '–' + hi; }
+      else if (/\b(after|post|beyond|later than)\b|के बाद/i.test(q)) { lo = y1 + 1; lab = 'is after ' + y1; }
+      else if (/\b(since|from|onwards?)\b/i.test(q)) { lo = y1; lab = 'is ' + y1 + ' or later'; }
+      else if (/\b(before|prior to|earlier than)\b|से पहले/i.test(q)) { hi = y1 - 1; lab = 'is before ' + y1; }
+      else if (/\b(till|until|upto|up to|by)\b/i.test(q)) { hi = y1; lab = 'is ' + y1 + ' or earlier'; }
+      else { lo = y1; hi = y1; lab = 'is in ' + y1; }
+      var fnY = /\b(total|sum)\b|कुल|योग/i.test(q) ? 'sum' : (/median|माध्यिका/i.test(q) ? 'median' : (/\b(average|mean|avg)\b|औसत/i.test(q) ? 'avg' : null)), ycond = { col: yc0.i, op: 'years', value: lo, value2: hi }, others = vcols.filter(function (v) { return v.col !== yc0.i; }).map(function (v) { return { col: v.col, value: v.value }; }), ysay = '“' + yc0.name + '” ' + lab + (others.length ? ' and ' + others.map(function (v) { return '“' + headers[v.col] + '” = “' + v.value + '”'; }).join(' and ') : '');
+      if (aggW && meas.length && fnY) return done({ intent: 'agg', y: meas[0].i, fn: fnY, conds: others.concat([ycond]), conf: 0.8, say: 'You want the ' + ({ sum: 'total', avg: 'average', median: 'median' }[fnY]) + ' of “' + meas[0].name + '” where ' + ysay + '.' });
+      if (!aggW) return done({ intent: 'count', conds: others.concat([ycond]), conf: 0.85, say: 'You want to count the rows where ' + ysay + '.' });
+    }
+    if (negV.length && !(RX.count.test(q) && !RX.by.test(q) && !isAgg0n())) return done({ intent: 'none', conf: 0, final: true, say: 'I cannot use “not ' + negV[0].value + '” in this kind of question yet, so I did not answer it (an answer that ignored the “not” would be wrong). Ask for the rows you do want, for example “how many ' + (negV[0].value) + '” and the total, or use Filter.' });
     // ---- quick routes to existing tools
     // ---- how many are empty / missing in a column
     if (RX.missing.test(q) && (RX.count.test(q) || /\bhow many\b/i.test(q)) && cols.length) {
@@ -345,7 +365,7 @@
       var GENH = /^(पंक्त|पंक्ति|रिकॉर्ड|रिकार्ड|प्रविष्टि|एंट्री|लोग|व्यक्ति|आवेदन|मामल|प्रकरण|संख्य|कुल)/;
       var left = A.words(q).map(stem).filter(function (w) { return !STOP[w] && !GEN.test(w) && !GENH.test(w) && !/^\d+$/.test(w) && !used[w] && !named.some(function (x) { return x.c.words.indexOf(w) >= 0; }) && !/^(count|different|distinct|unique)$/.test(w) && !isRowNoun(w); });
       if (!fv.length && !wcond && left.length) return done({ intent: 'none', conf: 0, say: 'I could not match “' + left.slice(0, 3).join(' ') + '” to a column or a value of this file, so I did not count anything.' });
-      var cc = fv.map(function (v) { return { col: v.col, value: v.value }; }).concat(wcond ? [wcond] : []), parts = fv.map(function (v) { return '“' + headers[v.col] + '” = “' + v.value + '”'; }).concat(wcond ? ['“' + headers[wcond.col] + '” contains the word “' + wcond.value + '”'] : []);
+      var cc = fv.map(function (v) { return v.neg ? { col: v.col, op: 'neq', value: v.value } : { col: v.col, value: v.value }; }).concat(wcond ? [wcond] : []), parts = fv.map(function (v) { return '“' + headers[v.col] + '” ' + (v.neg ? '≠' : '=') + ' “' + v.value + '”'; }).concat(wcond ? ['“' + headers[wcond.col] + '” contains the word “' + wcond.value + '”'] : []);
       return done({ intent: 'count', conds: cc, conf: 0.85, say: parts.length ? 'You want to count the rows where ' + parts.join(' and ') + '.' : 'You want to count the rows.' });
     }
     // ---- "category wise applications", "applications by district": rows for each group, when no number is named
@@ -360,6 +380,12 @@
       var cv = function (c) { var n = named.filter(function (x) { return x.c === c; })[0]; return n ? n.cover : 0; };
       return cols.filter(function (c) { return c !== m0 && !c.p.year && !c.measure && !valOf(c) && (c.cat || gcols.indexOf(c) >= 0) && cv(c) > 0; }).sort(function (a, b) { return cv(b) - cv(a); })[0] || null;
     };
+    // "what is the highest basic pay", "lowest salary in Jaipur", "who has the maximum pay": the biggest / smallest value of ONE number (not the group with the biggest total)
+    var MX = /\b(highest|maximum|max|largest|biggest|greatest|top)\b|अधिकतम/i.test(q), MN = /\b(lowest|minimum|min|smallest|least)\b|न्यूनतम/i.test(q);
+    if ((MX !== MN) && meas.length && !topN && !RX.by.test(q) && !byCol && !/\b(which|each|every|per|wise|average|total|sum|how many|count|number of)\b|हर |प्रत्येक|कौन सा|कौन सी|कितने/i.test(q) && !cols.some(function (c) { return c.cat && !c.numeric && !valOf(c); })) {
+      var mx = meas[0], mxc = vcols.filter(function (v) { return v.col !== mx.i; }).map(function (v) { return { col: v.col, value: v.value }; });
+      return done({ intent: 'agg', y: mx.i, fn: MX ? 'max' : 'min', conds: mxc, conf: 0.85, say: 'You want the ' + (MX ? 'highest' : 'lowest') + ' value of “' + mx.name + '”' + (mxc.length ? ' for the rows where ' + condSay(mxc) : '') + '.' + (/\bwho\b|कौन/i.test(q) ? ' This gives the value only; to see the person, filter the rows on it.' : '') });
+    }
     var isTop = RX.top.test(q), isAgg = RX.agg.test(q), fn = /\b(total|sum)\b|कुल|योग/i.test(q) ? 'sum' : (/median|माध्यिका/i.test(q) ? 'median' : 'avg');
     if (isTop || isAgg) {
       var m = meas[0] || nums.filter(function (c) { return !c.cat && !c.p.year; })[0] || nums.filter(function (c) { return !c.p.year; })[0] || null, g = (byCol && byCol !== m && (byCol.cat || gcols.indexOf(byCol) >= 0) ? byCol : null) || gPref(m) || cats.filter(function (c) { return c !== m && !valOf(c); })[0] || gcols.filter(function (c) { return c !== m; })[0] || null;

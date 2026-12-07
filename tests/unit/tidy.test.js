@@ -147,3 +147,10 @@ test('health: a tidy table scores high, a messy one lower, and every part is bet
   assert.equal(m.emptyRows, 1); assert.equal(m.dupRows, 1);
   assert.ok(m.fixes.some(f => f.op === 'number') && m.fixes.some(f => f.op === 'date'));
 });
+
+test('health: one badly broken column keeps a big file from scoring “very tidy”', () => {
+  const HL = loadHealth(), R = [];
+  for (let i = 0; i < 400; i++) R.push(['P' + i, i % 2 ? 'Jaipur' : 'Ajmer', String(20000 + i), i % 7 === 0 ? '2021-04-' + String(1 + (i % 28)).padStart(2, '0') : String(1 + (i % 28)).padStart(2, '0') + '-04-2021']);
+  const h = HL.score({ H: ['Name', 'District', 'Pay', 'Joined'], R, cat: [] });
+  assert.ok(h.score <= 89 && h.grade !== 'tidy', 'score ' + h.score + ' ' + h.grade);          // 1 date in 7 is written another way
+});
