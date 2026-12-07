@@ -137,6 +137,14 @@
     [/\b(madhyika|median)\b/g, ' median '], [/\b(ausat|aausat|avg|average|mean|aosat)\b/g, ' average '],
     [/\bkul\s+(kitne|kitni|kitna|kitnay|kitney)\b/g, ' how many '],                                     // “kul kitne karmachari” = how many (not a total)
     [/\b(kul|jod|yog|total|sum|kul milake|kul mila kar|kulyog)\b/g, ' total '],
+    // people, pay, gender and dates, the words an office file is asked about
+    [/\b(jile|zile|jila|zila|zilon|jilon)\b/g, ' district '], [/\bnaam\b/g, ' name '], [/\bsankhya\b/g, ' how many '], [/\b(sabhi|saare|sare|sabko)\b/g, ' all '], [/\b([a-z])\s+se\s+([a-z])\b/g, '$1 to $2'],
+    [/\b(karmachari|karamchari|karmchari|karmachariyon|karmchariyon|karamchariyon|mulazim|mulazimon|kaamgaar|kamgar|vyakti|vyaktiyon|sadasya|sadasyon|logon|log|jawan|jawano|adhikari|adhikariyon)\b/g, ' employees '],
+    [/\b(vetan|vetanman|tankhwah|tankhwa|tankhaah|tankha|pagar|pagaar)\b/g, ' salary '],
+    [/\b(mahila|mahilayen|mahilaye|mahilao|aurat|auraten|ladki|ladkiyan|stree)\b/g, ' female '], [/\b(purush|purushon|mard|ladka|ladke)\b/g, ' male '],
+    [/\bsab(?:se|si)\s+(?:purana|purane|puraana|pehla|pehle|pahla)\b/g, ' oldest '], [/\bsab(?:se|si)\s+(?:naya|nayi|naye|nava|aakhri|akhri|latest)\b/g, ' newest '],
+    [/\b(?:ke|se)\s+(?:baad|bad)\b/g, ' after '], [/\b(?:ke|se)\s+(?:pehle|pahle|purv)\b/g, ' before '],
+    [/\b(?:bharti|bhartee|bharti|bhart|join|joined|niyukt|niyukti|nियुक्त)\s+(?:hue|huye|hue\s+hain|hua|huwe|kiye\s+gaye|kiye\s+gye)\b/g, ' joined '],
     [/\b(kitne|kitni|kitna|kitnay|kitney|ginti|gino|ginती)\b/g, ' how many '],
     [/\b(kaunsa|konsa|kaun sa|kon sa|kaun si|kaunsi|konsi|kaun se|kaun|kon|kis|kisne|kiska|kiski|kiske)\b/g, ' which '],
     [/\b(panktiyan|panktiyaan|pankti|panktiyon|rows|record|records|entries|entry|line|lines)\b/g, ' rows '],
@@ -163,7 +171,7 @@
     return H.dict(texts);
   };
   // does this look like Hinglish (Hindi words in English letters)?
-  var HINT = /\b(kitne|kitni|kitna|sabse|zyada|jyada|kaun|kaunsa|konsa|kya|mein|hai|hain|ka|ki|ke|ko|se|ausat|kul|hisab|hisaab|anusar|dikhao|batao|mahine|mahina|saal|kyun|kyon|kis|jahan|jisme|sirf|khali|wala|wali|wale|liye|aur|nahi|nahin|bikri|rashi|zila|jila)\b/i;
+  var HINT = /\b(karmachari|karamchari|karmchari|mulazim|vetan|tankhwah|tankha|pagar|mahila|purush|logon|log|bhart|bharti|purana|naya|baad|pehle|pahle|kitne|kitni|kitna|sabse|zyada|jyada|kaun|kaunsa|konsa|kya|mein|hai|hain|ka|ki|ke|ko|se|ausat|kul|hisab|hisaab|anusar|dikhao|batao|mahine|mahina|saal|kyun|kyon|kis|jahan|jisme|sirf|khali|wala|wali|wale|liye|aur|nahi|nahin|bikri|rashi|zila|jila)\b/i;
   H.isHinglish = function (q) { var m = String(q || '').toLowerCase().match(new RegExp(HINT.source, 'gi')); return !!(m && m.length >= 1 && /[a-z]/i.test(q)); };
   // a word that is itself Hinglish phrasing (asamanya, purvanuman, kitne …) is never taken for a name in the file
   var PHRASE = {};

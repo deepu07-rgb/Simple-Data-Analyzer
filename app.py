@@ -2798,6 +2798,9 @@ def _free_port(host, wanted, tries=40):
     for port in range(wanted, wanted + tries):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
+            if os.name != 'nt':
+                # the way the web server itself binds: a port that was only just let go (TIME_WAIT after a quick restart) is free
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind((host, port))
             return port
         except OSError:
