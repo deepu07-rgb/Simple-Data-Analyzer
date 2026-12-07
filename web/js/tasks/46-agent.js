@@ -296,6 +296,11 @@
         var lv = lowName(v); if (lv.length < 2 || /^\d+$/.test(lv)) return;
         var kk = tn.s.indexOf(lv); if (kk < 0) return;
         var be = kk === 0 ? ' ' : tn.s[kk - 1], af = tn.s[kk + lv.length] || ' ', k = tn.at(kk);
+        if (/^[a-z ]+$/.test(lv) && /[a-z0-9]/i.test(af)) {                                   // “inspectors”, “constables”, “SIs”: the value with a plural ending
+          var tail = tn.s.slice(kk + lv.length, kk + lv.length + 3), aft = function (n) { return tn.s[kk + lv.length + n] || ' '; };
+          if (tail[0] === 's' && !/[a-z0-9]/i.test(aft(1))) af = ' ';
+          else if (tail.slice(0, 2) === 'es' && !/[a-z0-9]/i.test(aft(2))) af = ' ';
+        }
         if (/[a-z0-9ऀ-ॿ]/i.test(be) || /[a-z0-9]/i.test(af)) return;
         if (refs.some(function (r) { return r.how !== 'letter' && Math.abs(r.at - k) < 2; })) return;
         if (conds.some(function (x) { return x.col === c.i && x.op === 'eq' && x.value != null; })) return;
@@ -341,6 +346,7 @@
       else { var cc = conds.filter(function (c) { return c.col != null; })[0]; if (cc) act.cols = [cc.col]; }
       if (rowWord && !tgt && act.kind !== 'sort' && act.kind !== 'set') { act.row = true; delete act.cols; }
     }
+    if (act.kind === 'unfilter' && conds.some(function (c) { return c.fromValue && c.value != null; }) && !/\b(filters?|again|whole|full|table|file|data|rows?)\b/i.test(t)) act = { kind: 'filter' };   // “show all inspectors” is a filter, “show all rows” brings everything back
     if (act.kind === 'sort' || act.kind === 'unfilter') lets = lets.filter(function (l) { return conds.some(function (c) { return c.ref === l.id; }); });
     if (act.kind === 'set') {
       var mv = quoted.length ? quoted.shift() : null;

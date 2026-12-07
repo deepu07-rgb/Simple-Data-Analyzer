@@ -50,3 +50,11 @@ def test_the_app_links_to_both_pages():
 def test_installer_ships_them():
     nsi = (ROOT / "installer" / "Stellura.nsi").read_text(encoding="utf-8")
     assert "troubleshooting.html" in nsi and "Stellura-QuickStart.pdf" in nsi
+
+
+def test_installer_checks_and_fetches_the_windows_runtime_and_ships_the_checking_launcher():
+    nsi = (ROOT / "installer" / "Stellura.nsi").read_text(encoding="utf-8")
+    assert "EnsureRuntime" in nsi and "vc_redist.x64.exe" in nsi and "Get-AuthenticodeSignature" in nsi and "Microsoft Corporation" in nsi
+    assert "RunningX64" in nsi and 'File "..\\launch.bat"' in nsi
+    bat = (ROOT / "launch.bat").read_text(encoding="utf-8")
+    assert "import flask" in bat and "pythonw.exe" in bat and "troubleshooting.html" in bat

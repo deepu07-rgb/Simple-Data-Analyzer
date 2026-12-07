@@ -141,7 +141,7 @@
     [/\b(jile|zile|jila|zila|zilon|jilon)\b/g, ' district '], [/\bnaam\b/g, ' name '], [/\bsankhya\b/g, ' how many '], [/\b(sabhi|saare|sare|sabko)\b/g, ' all '], [/\b([a-z])\s+se\s+([a-z])\b/g, '$1 to $2'],
     [/\b(karmachari|karamchari|karmchari|karmachariyon|karmchariyon|karamchariyon|mulazim|mulazimon|kaamgaar|kamgar|vyakti|vyaktiyon|sadasya|sadasyon|logon|log|jawan|jawano|adhikari|adhikariyon)\b/g, ' employees '],
     [/\b(vetan|vetanman|tankhwah|tankhwa|tankhaah|tankha|pagar|pagaar)\b/g, ' salary '],
-    [/\b(mahila|mahilayen|mahilaye|mahilao|aurat|auraten|ladki|ladkiyan|stree)\b/g, ' female '], [/\b(purush|purushon|mard|ladka|ladke)\b/g, ' male '],
+    [/\b(mahila|mahilayen|mahilaye|mahilayein|mahilao|mahilaon|mahilayon|aurat|auraten|auraton|ladki|ladkiyan|ladkiyon|stree)\b/g, ' female '], [/\b(purush|purushon|mard|ladka|ladke)\b/g, ' male '],
     [/\bsab(?:se|si)\s+(?:purana|purane|puraana|pehla|pehle|pahla)\b/g, ' oldest '], [/\bsab(?:se|si)\s+(?:naya|nayi|naye|nava|aakhri|akhri|latest)\b/g, ' newest '],
     [/\b(?:ke|se)\s+(?:baad|bad)\b/g, ' after '], [/\b(?:ke|se)\s+(?:pehle|pahle|purv)\b/g, ' before '],
     [/\b(?:bharti|bhartee|bharti|bhart|join|joined|niyukt|niyukti|nियुक्त)\s+(?:hue|huye|hue\s+hain|hua|huwe|kiye\s+gaye|kiye\s+gye)\b/g, ' joined '],

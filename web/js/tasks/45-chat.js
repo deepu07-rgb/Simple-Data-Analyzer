@@ -253,6 +253,7 @@
 
   STL.openChat = function (q) {
     ensureCss(); var p = $('chatPanel');
+    try { C.ai.check().then(function (a) { if (a.available && !C.ai.warmed) { C.ai.warmed = true; fetch('/api/ai/warm', { method: 'POST' }).catch(function () {}); } }); } catch (e) { /* the model is optional */ }   // load the AI model while the person types the first question
     if (!p) {
       p = document.createElement('div'); p.id = 'chatPanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Chat');
       p.innerHTML = '<div class="ch-head"><span style="font-size:20px">💬</span><b>' + T('Chat with your data', 'डेटा से बातचीत') + '</b><button id="chatNew" title="' + esc(T('New conversation', 'नई बातचीत')) + '">↺</button><button id="chatMin" title="' + esc(T('Minimise', 'छोटा करें')) + '" aria-label="minimise">▁</button><button id="chatX" title="' + esc(T('Close', 'बंद करें')) + '" aria-label="close">×</button></div><div id="chatGrip" role="separator" aria-orientation="vertical" tabindex="0" title="' + esc(T('Drag to resize (double-click to reset)', 'खींचकर आकार बदलें (रीसेट के लिए डबल-क्लिक)')) + '" aria-label="resize chat"></div>' +
@@ -379,7 +380,7 @@
     // "average days between applied on and sanctioned on by district": the days are a column to add first
     var dq = !noDays && daysQuestion(q, ctx); if (dq && (!I.intent || I.intent === 'none' || I.conf < 0.6 || I.y !== dq.have)) return daysAnswer(q, ctx, dq, title0);
     if (I.final) return notUnderstood(q, ctx, u, title);                                    // a clear "not this way" (a range of years) is said, not handed to the model to guess
-    if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
+    if (!I.intent || I.intent === 'none' || I.conf < 0.6) return C.ai.check().then(function () { return C.ai.available && !u.base && !C.ai.noRetry ? askModel(q, ctx, u, title) : notUnderstood(q, ctx, u, title); });
     if (I.intent === 'share' && !yCatOf(I)) return notUnderstood(q, ctx, u, title);          // a share of nothing in particular (the question named no value) is not an answer
     C.last = { q: q, nq: u.nq, res: I };
     var vals = (I.vals || []).map(function (v) { return { col: v.col, value: v.value }; });
@@ -658,11 +659,26 @@
     I.say = T('You want ' + say[0], 'आप ' + say[1] + ' जानना चाहते हैं') + (conds.length ? T(', only where ', ', केवल जहाँ ') + condText(ctx, conds) : '') + '.';
     return I;
   };
+  // The model may only put the question into one plain sentence; the rules then read THAT sentence and the app counts the answer.
+  // Always shown first, with Yes / No, because a rewrite is a bigger guess than a plan. A rewritten sentence is never sent back to the model.
+  function askRewrite(q, ctx, u, title, r) {
+    var card = addCard(title, '<div>🤖 ' + T('I read your question as:', 'मैंने आपका प्रश्न इस तरह पढ़ा:') + '<br><b>“' + esc(r.plan.sentence) + '”</b></div>' +
+      '<div class="ch-acts"><button class="tb-btn primary" data-yes="1">✔ ' + T('Yes, answer this', 'हाँ, इसका उत्तर दें') + '</button><button class="tb-btn" data-nope="1">' + T('No', 'नहीं') + '</button></div>' +
+      '<div class="ch-say">' + T('Read by the local AI model (' + esc(r.model || '') + ', ' + r.seconds + ' s). The numbers are still counted by the app from your rows.', 'स्थानीय AI मॉडल ने पढ़ा। संख्याएँ फिर भी ऐप आपकी पंक्तियों से गिनता है।') + '</div>');
+    card.querySelector('[data-yes]').onclick = function () {
+      card.querySelector('.ch-acts').remove(); C.ai.noRetry = true;
+      var done = function () { C.ai.noRetry = false; };
+      return Promise.resolve(answer(r.plan.sentence, ctx, null, false)).then(done, done);
+    };
+    card.querySelector('[data-nope]').onclick = function () { card.querySelector('.ch-acts').innerHTML = '<span class="ch-say">' + T('Then please say it another way, or name the columns.', 'तब कृपया दूसरे तरीके से लिखें, या कॉलम का नाम लिखें।') + '</span>'; };
+    scrollDown(); return Promise.resolve();
+  }
   function askModel(q, ctx, u, title) {
     var card = addCard(title, '<div class="ch-say">🤖 ' + T('The built-in rules could not read this, so the local AI model is reading it (a few seconds)…', 'नियम इसे नहीं पढ़ सके, इसलिए स्थानीय AI मॉडल पढ़ रहा है (कुछ सेकंड)…') + '</div>');
     return C.ai.read(q, ctx).then(function (r) {
       card.remove();
       if (!r.plan || r.plan.intent === 'none') return notUnderstood(q, ctx, u, title, T('The local AI model could not read it either' + (r.problems && r.problems.length ? ' (' + r.problems.join('; ') + ')' : '') + '.', 'स्थानीय AI मॉडल भी इसे नहीं पढ़ सका।'));
+      if (r.plan.intent === 'rewrite') return askRewrite(q, ctx, u, title, r);
       var I = C.ai.toIntent(ctx, r.plan), pre = { res: I, nq: q, read: null, follow: false, type: wantType(q), ai: r };
       if (C.ai.grounded(r.plan, u.res, ctx)) return answer(q, ctx, pre);
       // the model chose a column the question does not mention: ask before answering

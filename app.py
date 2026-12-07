@@ -1222,7 +1222,13 @@ def _call_ollama(system_prompt, user_msg, num_predict=600):
         r.raise_for_status()
         return _strip_fences(r.json()["message"]["content"])
     except req.exceptions.ConnectionError:
-        raise RuntimeError("Ollama service is not running. Restart Stellura using start.bat.")
+        try:                                                    # no Ollama: use the AI pack's built-in model when it is installed
+            import ai_api
+            if ai_api.available():
+                return _strip_fences(ai_api.local_chat(system_prompt, user_msg, num_predict))
+        except Exception as ex:
+            raise RuntimeError("The local AI model could not answer: " + str(ex))
+        raise RuntimeError("No AI engine is installed. Install the AI pack (Start menu > Stellura > Install AI pack), or start the Ollama engine.")
     except req.exceptions.Timeout:
         raise RuntimeError("Ollama took too long to respond. Try a simpler query.")
 
@@ -1271,6 +1277,13 @@ def ollama_status():
             return jsonify({"status": "running", "model": active, "models": models})
         return jsonify({"status": "error"}), 502
     except Exception:
+        try:                                                    # the AI pack's built-in model stands in for Ollama
+            import ai_api
+            if ai_api.available():
+                mp = ai_api.model_path().name
+                return jsonify({"status": "running", "model": mp, "models": [mp], "engine": "ai-pack"})
+        except Exception:
+            pass
         return jsonify({"status": "offline"}), 503
 
 
@@ -1485,6 +1498,9 @@ def _build_slot_prompt(slot, facts, language):
         "- Maximum 60 words.\n"
         "- Every number MUST appear in GROUNDED FACTS above.\n"
         "- No markdown, headers, asterisks, or JSON.\n"
+        "- Money is in Indian rupees: write numbers plainly or with the rupee sign, NEVER a dollar sign.\n"
+        "- Describe only what the facts show. Do NOT advise raising, cutting or changing anyone's pay or staffing; "
+        "suggest only checks a reviewer can do (compare groups, look at the highest and lowest values, confirm blanks).\n"
         "- Output ONLY plain prose.\n\nWrite now:"
     )
 
@@ -1514,7 +1530,7 @@ def ai_report_slots():
             try:
                 raw         = _call_ollama(_build_slot_prompt(slot, facts, language),
                                            f"Generate the {slot}.", num_predict=220)
-                slots[slot] = _validate_slot(raw, allowed)
+                slots[slot] = _validate_slot(raw, allowed).replace("$", "₹")
             except RuntimeError:
                 raise
             except Exception:
