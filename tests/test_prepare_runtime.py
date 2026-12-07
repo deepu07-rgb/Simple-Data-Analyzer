@@ -56,7 +56,7 @@ def test_check_names_what_is_missing(tmp_path):
 
 
 def test_installer_guard_and_start_bat_tell_people_what_to_do():
-    iss = (ROOT / "installer" / "Stellura.iss").read_text(encoding="utf-8")
-    assert "#error" in iss and "prepare_runtime.py" in iss and "site-packages" in iss
+    nsi = (ROOT / "installer" / "Stellura.nsi").read_text(encoding="utf-8")
+    assert "!error" in nsi and "prepare_runtime.py" in nsi and "site-packages" in nsi
     assert "prepare_runtime.py" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "runtime/python/Lib/" in (ROOT / ".gitignore").read_text()
