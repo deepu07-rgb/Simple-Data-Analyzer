@@ -84,6 +84,7 @@
     name: 'clean',
     read: function (q, ctx) {
       var s = String(q || '').trim(); if (!ctx || !ctx.R || !ctx.R.length) return null;
+      if (STL.tidy && STL.tidy.wants(s)) return null;                          // “tidy my data” is the bigger skill (64-skill-tidy.js)
       if (/\b(files?|sheets?|tables?|headers?|cells?|rows?|columns?\s+(?:into|together))\b/i.test(s) && !/\bcol(?:umn)?\.?\s+[A-Za-z]{1,2}\b/i.test(s) && !MERGEQ.test(s)) return null;
       var mm = MERGEQ.exec(s);
       if (mm) { var col = mm[3] ? S.colIndex(mm[3]) : -1; return { kind: 'merge', from: mm[1].trim(), to: mm[2].trim(), col: col }; }

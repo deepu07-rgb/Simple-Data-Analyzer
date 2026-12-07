@@ -36,7 +36,7 @@
   S.undoTo = function (depth) { try { while (undoStack.length > depth) undoAction(); } catch (e) { /* nothing more to undo */ } };
 
   // ------------------------------------------------------------------ plans: “A, then B, then C”
-  var VERB = /^(?:(?:please|now|just|also|and|then)\s+)*(arrange|re-?arrange|organi[sz]e|clean(?:\s*up)?|merge|fix|bring|move|sort|filter|keep|remove|delete|make|build|create|add|show|draw|plot|chart|find|check|audit|explain|summari[sz]e|download|export|save|open|run|colou?r|highlight|count|compare|list|call|rename|use|set)\b/i;
+  var VERB = /^(?:(?:please|now|just|also|and|then)\s+)*(arrange|re-?arrange|organi[sz]e|clean(?:\s*up)?|tidy(?:\s*up)?|merge|fix|bring|move|sort|filter|keep|remove|delete|make|build|create|add|show|draw|plot|chart|find|check|audit|explain|summari[sz]e|download|export|save|open|run|colou?r|highlight|count|compare|list|call|rename|use|set)\b/i;
   var SPLIT = /\s*[,;.]?\s*(?:\band\s+then\b|\bthen\b|\bafter\s+that\b|\bafterwards\b|\bnext\b|\bfinally\b|\blastly\b|\bphir\b|\buske\s+baad\b)\s+/gi;
   function stripPlease(s) { return s.replace(/^\s*(?:please|kindly|can\s+you|could\s+you|i\s+want\s+you\s+to|i\s+want\s+to)\s+/i, '').trim(); }
   S.planSteps = function (q) {
@@ -61,7 +61,7 @@
     return steps;
   };
   // these steps ask for a tap on their own card; inside a plan the person has already said yes by running it
-  var AUTO = ['[data-do]', '[data-arr-go]', '[data-ro-top]', '[data-cc-go]'];
+  var AUTO = ['[data-do]', '[data-arr-go]', '[data-ro-top]', '[data-cc-go]', '[data-td-go]'];
   function clickAuto(card, step) {
     if (!card) return false; var did = false;
     AUTO.forEach(function (sel) { var b = card.querySelector(sel); if (b && !b.disabled) { b.click(); did = true; } });
@@ -107,6 +107,7 @@
     run.onclick = function () { runPlan(steps, card, { run: run }); };
     return card;
   }
+  S.planCard = planCard;                       // other skills (the slide deck) show their own steps as a plan that runs after one tap
   S.add({
     name: 'plan',
     read: function (q) {

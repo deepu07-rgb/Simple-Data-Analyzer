@@ -448,6 +448,90 @@ def read_question(question, cols, max_tokens=160, hints=None):
             "model": Path(_state["path"]).name}
 
 
+# --------------------------------------------------------------------------- tidy: spot values that are the same thing written differently
+# The model sees the distinct values of a few columns with how often each occurs (never the rows). It may only answer with pairs of values
+# copied from the same column ("from" -> "to") and with values that mean "no data". The app shows them unticked; the person decides.
+TIDY_SYSTEM = """You help tidy a table of office records. For each column you get its distinct values and how many rows have each.
+Find values that are the SAME thing written differently:
+- a spelling mistake ("Sub-Inspecter" and "Sub-Inspector"), capital letters, extra spaces or a code in brackets, an abbreviation ("SI" and "Sub Inspector")
+- the same word in English, Hindi or Hinglish ("jaipur", "Jaipur", "जयपुर")
+Return "merges": each has the column, "from" (the worse-written value) and "to" (the better or more common value). Copy both EXACTLY from that column's list.
+NEVER merge different things: different numbers or levels (L5 and L6), Male and Female, different places, different people, different ranks, Yes and No.
+Misspelt names of places and people ARE merges (to the correct spelling that is in the list), never blanks.
+Return "blanks": ONLY values that are a placeholder meaning "no data" (NA, N/A, nil, -, ?, not available), copied exactly.
+If a column needs nothing, add nothing. Reply with the JSON only."""
+TIDY_COLS = [{"name": "Designation", "values": [{"v": "Sub-Inspector", "n": 40}, {"v": "Sub-Inspecter", "n": 2}, {"v": "SI", "n": 3}, {"v": "Constable", "n": 90}, {"v": "NA", "n": 4}]},
+             {"name": "District", "values": [{"v": "Jaipur", "n": 50}, {"v": "jaipur", "n": 3}, {"v": "जयपुर", "n": 5}, {"v": "Jodhpur", "n": 30}, {"v": "Jodhpr", "n": 1}, {"v": "Kota", "n": 20}]},
+             {"name": "Pay level", "values": [{"v": "L5", "n": 60}, {"v": "L6", "n": 50}, {"v": "L11", "n": 3}]}]
+TIDY_SHOT = {"merges": [{"column": "Designation", "from": "Sub-Inspecter", "to": "Sub-Inspector"}, {"column": "Designation", "from": "SI", "to": "Sub-Inspector"},
+                        {"column": "District", "from": "jaipur", "to": "Jaipur"}, {"column": "District", "from": "जयपुर", "to": "Jaipur"}, {"column": "District", "from": "Jodhpr", "to": "Jodhpur"}],
+             "blanks": [{"column": "Designation", "value": "NA"}]}
+_PLACEHOLDER = re.compile(r"(?i)n/?a|n\.a\.?|#n/?a|nan|null|nil|none|-+|[—–]+|\?+|\.+|x{2,}|unknown|not\s+\w+(\s+\w+)?|लागू\s+नहीं|उपलब्ध\s+नहीं|ज्ञात\s+नहीं")
+
+
+def _tidy_schema(cols):
+    names = [c["name"] for c in cols]
+    vals = sorted({v["v"] for c in cols for v in c["values"]})[:400]
+    val = {"type": "string", "enum": vals} if vals else {"type": "string"}
+    return {"type": "object", "properties": {
+        "merges": {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
+            "column": {"type": "string", "enum": names}, "from": val, "to": val}, "required": ["column", "from", "to"]}},
+        "blanks": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {
+            "column": {"type": "string", "enum": names}, "value": val}, "required": ["column", "value"]}}},
+        "required": ["merges", "blanks"]}
+
+
+def _tidy_text(cols):
+    return "\n".join(f'Column "{c["name"]}":\n' + "\n".join(f'  {v["v"]}  ({v["n"]})' for v in c["values"]) for c in cols)
+
+
+def _digits(s):
+    return re.findall(r"\d+", _norm(s))
+
+
+def _tidy_validate(raw, cols):
+    """Keep only pairs inside one column's real values; the more frequent value wins; values that differ in their numbers are never merged."""
+    by = {c["name"]: {v["v"]: v["n"] for v in c["values"]} for c in cols}
+    merges, blanks, seen = [], [], set()
+    for m in (raw.get("merges") or []):
+        col, a, b = m.get("column"), m.get("from"), m.get("to")
+        vals = by.get(col)
+        if vals is None or a not in vals or b not in vals or a == b or _digits(a) != _digits(b):
+            continue
+        if vals[a] > vals[b]:
+            a, b = b, a
+        key = (col, a)
+        if key in seen:
+            continue
+        seen.add(key)
+        merges.append({"column": col, "from": a, "to": b})
+    for x in (raw.get("blanks") or []):
+        col, v = x.get("column"), x.get("value")
+        if col in by and v in by[col] and _PLACEHOLDER.fullmatch(str(v).strip()) and (col, v) not in seen:
+            seen.add((col, v))
+            blanks.append({"column": col, "value": v})
+    return {"merges": merges, "blanks": blanks}
+
+
+def tidy_read(cols):
+    w = _load()
+    msgs = [{"role": "system", "content": TIDY_SYSTEM},
+            {"role": "user", "content": _tidy_text(TIDY_COLS)}, {"role": "assistant", "content": json.dumps(TIDY_SHOT)},
+            {"role": "user", "content": _tidy_text(cols)}]
+    n = w.ask({"op": "count", "text": "\n".join(m["content"] for m in msgs) + "\n" * 8})["n"]
+    if n * 1.05 + 400 > N_CTX:
+        raise RuntimeError("Too many different values in these columns for the AI model to read at once.")
+    t0 = time.time()
+    text = w.ask({"messages": msgs, "schema": _tidy_schema(cols), "max_tokens": 420})["text"]
+    try:
+        raw = json.loads(text)
+    except Exception:
+        raw = {}
+    out = _tidy_validate(raw, cols)
+    out.update({"seconds": round(time.time() - t0, 2), "model": Path(_state["path"]).name})
+    return out
+
+
 def available():
     """True when a model file and a way to run it are both there."""
     return model_path() is not None and (_runner_path() is not None or _runtime_ok())
@@ -486,6 +570,28 @@ def ai_warm():
                 _state["error"] = str(e)
         threading.Thread(target=go, daemon=True).start()
     return jsonify({"started": True})
+
+
+@bp.route("/api/ai/tidy", methods=["POST"])
+def ai_tidy():
+    body = request.get_json(silent=True) or {}
+    cols = []
+    for c in (body.get("columns") or [])[:4]:
+        if not isinstance(c, dict) or not c.get("name"):
+            continue
+        vals = []
+        for v in (c.get("values") or [])[:90]:
+            if isinstance(v, dict) and str(v.get("v", "")).strip():
+                vals.append({"v": str(v["v"])[:60], "n": int(v.get("n") or 1)})
+        if len(vals) >= 2:
+            cols.append({"name": str(c["name"])[:80], "values": vals})
+    if not cols:
+        return jsonify({"error": "columns with values are needed"}), 400
+    try:
+        return jsonify(tidy_read(cols))
+    except Exception as e:  # optional: the app already shows the rule-based fixes
+        _state["error"] = str(e)
+        return jsonify({"error": str(e)}), 503
 
 
 @bp.route("/api/ai/read", methods=["POST"])
