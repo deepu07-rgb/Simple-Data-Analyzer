@@ -34,7 +34,7 @@ InstallDir "$LOCALAPPDATA\Programs\${APP}"
 InstallDirRegKey HKCU "Software\${APP}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "${APP} ${VERSION}  |  ${PUBLISHER}"
-ShowInstDetails nevershow
+ShowInstDetails show
 ShowUninstDetails nevershow
 
 VIProductVersion "${VERSION}.0"
@@ -49,6 +49,8 @@ VIAddVersionKey "Comments"         "Contact: ${EMAIL}"
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!include "x64.nsh"
+!include "WinVer.nsh"
 !insertmacro GetSize
 
 !define MUI_ICON   "..\branding\active\stellura-setup.ico"
@@ -105,6 +107,57 @@ Function .onInit
     MessageBox MB_OK|MB_ICONEXCLAMATION "The ${APP} setup is already running.$\r$\nStellura का सेटअप पहले से चल रहा है।"
     Abort
   ${EndIf}
+
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "${APP} needs a 64-bit Windows (8.1, 10 or 11).$\r$\nStellura के लिए 64-bit Windows (8.1, 10 या 11) चाहिए।" /SD IDOK
+    Abort
+  ${EndIf}
+  ${IfNot} ${AtLeastWin8.1}
+    MessageBox MB_OK|MB_ICONSTOP "${APP} needs Windows 8.1, 10 or 11.$\r$\nStellura के लिए Windows 8.1, 10 या 11 चाहिए।" /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; Microsoft's Visual C++ 2015-2022 runtime (x64) and the Windows core runtime. Windows 10/11 usually have them; a bare or old
+; PC may not. If missing, download Microsoft's own installer once (internet needed this one time), check that it is signed by
+; Microsoft, and install it silently. If there is no internet the setup goes on and tells the user what to do.
+Function EnsureRuntime
+  SetRegView 64
+  ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Installed"
+  SetRegView 32
+  ${If} $0 = 1
+  ${AndIf} ${FileExists} "$SYSDIR\ucrtbase.dll"
+    DetailPrint "Microsoft Visual C++ runtime: already installed"
+    Return
+  ${EndIf}
+  DetailPrint "Downloading the Microsoft Visual C++ runtime (one time, about 25 MB) ..."
+  InitPluginsDir
+  nsExec::ExecToStack `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile '$PLUGINSDIR\vc_redist.x64.exe'"`
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+  ${OrIfNot} ${FileExists} "$PLUGINSDIR\vc_redist.x64.exe"
+    Goto rt_fail
+  ${EndIf}
+  DetailPrint "Checking that the download is signed by Microsoft ..."
+  nsExec::ExecToStack `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$s=Get-AuthenticodeSignature '$PLUGINSDIR\vc_redist.x64.exe'; if($$s.Status -eq 'Valid' -and $$s.SignerCertificate.Subject -like '*Microsoft Corporation*'){exit 0}else{exit 1}"`
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+    DetailPrint "The downloaded file is not signed by Microsoft - not installed."
+    Goto rt_fail
+  ${EndIf}
+  DetailPrint "Installing the Microsoft Visual C++ runtime (Windows may ask for permission) ..."
+  ExecWait '"$PLUGINSDIR\vc_redist.x64.exe" /install /quiet /norestart' $0
+  ; 0 = done, 3010 = done (restart advised), 1638 = a newer one is already there
+  ${If} $0 = 0
+  ${OrIf} $0 = 3010
+  ${OrIf} $0 = 1638
+    DetailPrint "Microsoft Visual C++ runtime: installed"
+    Return
+  ${EndIf}
+  rt_fail:
+  MessageBox MB_OK|MB_ICONEXCLAMATION "${APP} is installed, but a Microsoft component (Visual C++ runtime) could not be installed automatically. It needs the internet once.$\r$\n$\r$\nIf ${APP} does not start: connect to the internet and run this setup again, or install 'Microsoft Visual C++ Redistributable (x64)' from microsoft.com.$\r$\n$\r$\nअगर Stellura शुरू न हो: इंटरनेट जोड़कर यह सेटअप दोबारा चलाएँ।" /SD IDOK
 FunctionEnd
 
 ; stop a running Stellura server (only ours: app.py writes its own process id) so its files can be replaced or removed
@@ -117,13 +170,14 @@ FunctionEnd
 
 Function LaunchApp
   SetOutPath "$INSTDIR"
-  Exec '"$INSTDIR\runtime\python\pythonw.exe" app.py'
+  Exec '"$INSTDIR\launch.bat"'
 FunctionEnd
 
 ; --------------------------------------------------------------------------------------------------------------------
 Section "${APP} (required) / प्रोग्राम" SecMain
   SectionIn RO
   !insertmacro StopStellura
+  Call EnsureRuntime
 
   SetOutPath "$INSTDIR"
   SetOverwrite on
@@ -136,6 +190,7 @@ Section "${APP} (required) / प्रोग्राम" SecMain
   File "..\projects.py"
   File "..\selfcheck.py"
   File "..\requirements.txt"
+  File "..\launch.bat"
   File "..\start.bat"
   File "..\stop.bat"
   File "..\EULA.md"
@@ -180,7 +235,7 @@ Section "Start menu icons / स्टार्ट मेन्यू आइक�
   SetOutPath "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\${APP}"
   ; the program starts without a console window; the browser opens by itself
-  CreateShortCut "$SMPROGRAMS\${APP}\${APP}.lnk" "$INSTDIR\runtime\python\pythonw.exe" "app.py" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWNORMAL "" "Stellura - data analysis, English and Hindi"
+  CreateShortCut "$SMPROGRAMS\${APP}\${APP}.lnk" "$INSTDIR\launch.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWMINIMIZED "" "Stellura - data analysis, English and Hindi"
   CreateShortCut "$SMPROGRAMS\${APP}\Stop ${APP}.lnk" "$INSTDIR\stop.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWMINIMIZED
   CreateShortCut "$SMPROGRAMS\${APP}\Quick-start card (print).lnk" "$INSTDIR\Stellura-QuickStart.pdf"
   CreateShortCut "$SMPROGRAMS\${APP}\User Guide.lnk" "$INSTDIR\Stellura-User-Guide.docx"
@@ -191,7 +246,7 @@ SectionEnd
 
 Section "Desktop icon / डेस्कटॉप आइकन" SecDesktop
   SetOutPath "$INSTDIR"
-  CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\runtime\python\pythonw.exe" "app.py" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWNORMAL "" "Stellura - data analysis, English and Hindi"
+  CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\launch.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWMINIMIZED "" "Stellura - data analysis, English and Hindi"
 SectionEnd
 
 Section /o "AI engine set-up (optional) / AI इंजन (वैकल्पिक)" SecAI
