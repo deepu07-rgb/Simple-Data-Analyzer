@@ -41,6 +41,7 @@ To ask for commercial permission, write to Neeraj Purohit, purohitneeraj87@gmail
 5. Optional AI features
 
 - Some features can use a local AI model that runs on your computer through a separate program (Ollama). The model and that program are not part of the core Software. You download them separately, they come with their own licences, and they are used under those licences (section 9).
+- The installer can offer an AI pack: a one-time download from the internet of an open-source model (Qwen3-4B-Instruct-2507, by Alibaba Cloud, Apache-2.0 licence, from Hugging Face) and of llama.cpp (MIT licence, from GitHub) that runs it on your computer. Nothing is sent from your computer when you use it: the model reads column names and example values, never your rows, and every number is calculated by Stellura. You may decline the pack; everything else still works.
 - Everything the Software does by calculation (totals, charts, comparisons, name matching, cleaning, report filling) works without any AI model.
 - AI output can be wrong, incomplete or invented. Treat it as a suggestion, never as a fact.
 
@@ -62,7 +63,7 @@ TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSOR SHALL NOT BE LIABLE FOR ANY
 
 Stellura includes open-source libraries, each used under its own licence, whose texts are in static/js/THIRD_PARTY_LICENSES.txt and in the installer's "Licenses" folder. They include, among others: Apache ECharts (Apache 2.0), Chart.js, SheetJS, jsPDF, html2canvas, AlaSQL and D3 (MIT / BSD-style), Noto Sans Devanagari and Inter fonts (SIL Open Font License), DuckDB (MIT), Flask, openpyxl, python-docx, python-pptx, pandas, pyarrow and Pillow (BSD / MIT / HPND-style).
 
-The optional local AI program (Ollama) and each AI model you download are separate products with their own licences. Read the licence of the model you choose: some models may be used commercially and some only for research or personal use. This agreement does not change those licences.
+The optional local AI program (Ollama) and each AI model you download are separate products with their own licences. Read the licence of the model you choose: some models may be used commercially and some only for research or personal use. This agreement does not change those licences. The AI pack's model (Qwen3-4B-Instruct-2507, Apache-2.0) and llama.cpp (MIT) may be used, including commercially, under their licences; their notices are kept in the folders where they are installed.
 
 Nothing in this agreement limits your rights under those open-source licences. The restrictions in section 3 apply to Stellura's own code, design, name and logo.
 
@@ -150,6 +151,7 @@ STELLURA — उपयोग की शर्तें और अंतिम-�
 5. वैकल्पिक AI सुविधाएँ
 
 - कुछ सुविधाएँ स्थानीय AI मॉडल का उपयोग कर सकती हैं जो एक अलग प्रोग्राम (Ollama) के माध्यम से आपके कंप्यूटर पर चलता है। वह मॉडल और प्रोग्राम मूल सॉफ़्टवेयर का हिस्सा नहीं हैं। आप उन्हें अलग से डाउनलोड करते हैं, उनके अपने लाइसेंस होते हैं, और वे उन्हीं लाइसेंसों के अधीन उपयोग होते हैं (धारा 9)।
+- इंस्टॉलर एक AI पैक दे सकता है: इंटरनेट से एक बार का डाउनलोड, जिसमें एक ओपन-सोर्स मॉडल (Qwen3-4B-Instruct-2507, Alibaba Cloud, Apache-2.0 लाइसेंस, Hugging Face से) और उसे आपके कंप्यूटर पर चलाने वाला llama.cpp (MIT लाइसेंस, GitHub से) है। इस्तेमाल करते समय आपके कंप्यूटर से कुछ बाहर नहीं भेजा जाता: मॉडल केवल कॉलम के नाम और उदाहरण मान पढ़ता है, आपकी पंक्तियाँ कभी नहीं, और हर संख्या Stellura खुद गिनता है। आप पैक लेने से मना कर सकते हैं; बाकी सब कुछ फिर भी चलता है।
 - गणना से होने वाला हर काम (जोड़, चार्ट, तुलना, नाम-मिलान, सफ़ाई, रिपोर्ट भरना) किसी AI मॉडल के बिना भी काम करता है।
 - AI का उत्तर ग़लत, अधूरा या गढ़ा हुआ हो सकता है। उसे सुझाव मानें, तथ्य नहीं।
 
@@ -171,7 +173,7 @@ STELLURA — उपयोग की शर्तें और अंतिम-�
 
 Stellura में ओपन-सोर्स लाइब्रेरियाँ शामिल हैं, जो अपने-अपने लाइसेंस के अधीन उपयोग होती हैं; उनके पाठ static/js/THIRD_PARTY_LICENSES.txt में और इंस्टॉलर के "Licenses" फ़ोल्डर में हैं। इनमें अन्य के साथ ये शामिल हैं: Apache ECharts (Apache 2.0), Chart.js, SheetJS, jsPDF, html2canvas, AlaSQL और D3 (MIT / BSD-शैली), Noto Sans Devanagari और Inter फ़ॉन्ट (SIL Open Font License), DuckDB (MIT), Flask, openpyxl, python-docx, python-pptx, pandas, pyarrow और Pillow (BSD / MIT / HPND-शैली)।
 
-वैकल्पिक स्थानीय AI प्रोग्राम (Ollama) और आपके द्वारा डाउनलोड किया गया हर AI मॉडल अलग उत्पाद हैं जिनके अपने लाइसेंस हैं। अपने चुने मॉडल का लाइसेंस पढ़ें: कुछ मॉडल व्यावसायिक उपयोग की अनुमति देते हैं और कुछ केवल शोध या व्यक्तिगत उपयोग की। यह समझौता उन लाइसेंसों को नहीं बदलता।
+वैकल्पिक स्थानीय AI प्रोग्राम (Ollama) और आपके द्वारा डाउनलोड किया गया हर AI मॉडल अलग उत्पाद हैं जिनके अपने लाइसेंस हैं। अपने चुने मॉडल का लाइसेंस पढ़ें: कुछ मॉडल व्यावसायिक उपयोग की अनुमति देते हैं और कुछ केवल शोध या व्यक्तिगत उपयोग की। यह समझौता उन लाइसेंसों को नहीं बदलता। AI पैक का मॉडल (Qwen3-4B-Instruct-2507, Apache-2.0) और llama.cpp (MIT) अपने लाइसेंस के अनुसार, व्यावसायिक उपयोग सहित, उपयोग किए जा सकते हैं; उनके नोटिस उन्हीं फ़ोल्डरों में रहते हैं जहाँ वे लगाए जाते हैं।
 
 इस समझौते की कोई बात उन ओपन-सोर्स लाइसेंसों के अंतर्गत आपके अधिकारों को सीमित नहीं करती। धारा 3 के प्रतिबंध Stellura के अपने कोड, डिज़ाइन, नाम और लोगो पर लागू होते हैं।
 

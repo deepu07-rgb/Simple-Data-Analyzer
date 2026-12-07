@@ -96,7 +96,7 @@ VIAddVersionKey "Comments"         "Contact: ${EMAIL}"
 LangString DESC_Main    ${LANG_ENGLISH} "The ${APP} program with its own Python (needed). / प्रोग्राम (ज़रूरी)"
 LangString DESC_Start   ${LANG_ENGLISH} "Icons in the Start menu: ${APP}, Stop, Quick-start card, Troubleshooting, Terms of Use, Uninstall."
 LangString DESC_Desktop ${LANG_ENGLISH} "A ${APP} icon on the Desktop. / डेस्कटॉप पर आइकन"
-LangString DESC_AI      ${LANG_ENGLISH} "Optional: a shortcut that also sets up the offline AI engine (needs internet once, several GB). Not needed for normal use."
+LangString DESC_AI      ${LANG_ENGLISH} "Recommended: an open-source AI model (Qwen3-4B, Apache-2.0) that runs on this PC and understands harder Hindi / Hinglish / English questions. Downloads about 2.5 GB once, needs internet and 6 GB or more of memory. Your data never leaves the PC. You can skip it and add it later from the Start menu."
 
 ; --------------------------------------------------------------------------------------------------------------------
 Function .onInit
@@ -191,6 +191,8 @@ Section "${APP} (required) / प्रोग्राम" SecMain
   File "..\selfcheck.py"
   File "..\requirements.txt"
   File "..\launch.bat"
+  File "..\ai_pack.py"
+  File "..\install-ai-pack.bat"
   File "..\start.bat"
   File "..\stop.bat"
   File "..\EULA.md"
@@ -240,6 +242,7 @@ Section "Start menu icons / स्टार्ट मेन्यू आइक�
   CreateShortCut "$SMPROGRAMS\${APP}\Quick-start card (print).lnk" "$INSTDIR\Stellura-QuickStart.pdf"
   CreateShortCut "$SMPROGRAMS\${APP}\User Guide.lnk" "$INSTDIR\Stellura-User-Guide.docx"
   CreateShortCut "$SMPROGRAMS\${APP}\Troubleshooting (Hindi + English).lnk" "$INSTDIR\static\guide\troubleshooting.html"
+  CreateShortCut "$SMPROGRAMS\${APP}\Install AI pack (one-time download).lnk" "$INSTDIR\install-ai-pack.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWNORMAL
   CreateShortCut "$SMPROGRAMS\${APP}\Terms of Use.lnk" "$INSTDIR\Terms-of-Use.txt"
   CreateShortCut "$SMPROGRAMS\${APP}\Uninstall ${APP}.lnk" "$INSTDIR\Uninstall.exe"
 SectionEnd
@@ -249,10 +252,16 @@ Section "Desktop icon / डेस्कटॉप आइकन" SecDesktop
   CreateShortCut "$DESKTOP\${APP}.lnk" "$INSTDIR\launch.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWMINIMIZED "" "Stellura - data analysis, English and Hindi"
 SectionEnd
 
-Section /o "AI engine set-up (optional) / AI इंजन (वैकल्पिक)" SecAI
+Section "AI pack: offline AI assistant (one-time download, about 2.5 GB) / AI पैक" SecAI
   SetOutPath "$INSTDIR"
-  CreateDirectory "$SMPROGRAMS\${APP}"
-  CreateShortCut "$SMPROGRAMS\${APP}\${APP} with AI engine.lnk" "$INSTDIR\start.bat" "" "$INSTDIR\static\brand\stellura.ico" 0 SW_SHOWMINIMIZED
+  IfSilent ai_skip
+  DetailPrint "AI pack: downloading the open-source AI model and its engine (one time; needs internet; keep this window open) ..."
+  nsExec::ExecToLog '"$INSTDIR\runtime\python\python.exe" "$INSTDIR\ai_pack.py" install'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The AI pack could not be downloaded now (it needs the internet, about 2.5 GB, once).$\r$\n${APP} works without it. To get it later: Start menu > ${APP} > Install AI pack. It carries on where it stopped.$\r$\n$\r$\nAI पैक अभी नहीं उतर सका। Stellura इसके बिना भी चलता है। बाद में: Start menu > Stellura > Install AI pack।" /SD IDOK
+  ${EndIf}
+  ai_skip:
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -273,6 +282,7 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"
   RMDir /r "$INSTDIR\runtime"
+  RMDir /r "$INSTDIR\models"
   RMDir /r "$INSTDIR\static"
   RMDir /r "$INSTDIR\dist"
   RMDir /r "$INSTDIR\__pycache__"

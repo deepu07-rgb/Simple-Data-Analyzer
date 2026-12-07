@@ -39,3 +39,22 @@ def test_routes_without_a_model(monkeypatch, tmp_path):
     r = c.post("/api/ai/read", json={"question": "kul rashi", "columns": COLS})
     assert r.status_code == 503 and "model" in r.get_json()["error"].lower()
     assert c.post("/api/ai/read", json={}).status_code == 400
+
+
+def test_rewrite_needs_a_sentence_naming_a_real_column():
+    ok, probs = ai_api._validate({"intent": "rewrite", "sentence": "how many rows have राशि more than 5000"}, COLS)
+    assert ok["intent"] == "rewrite" and "राशि" in ok["sentence"] and not probs
+    bad, probs = ai_api._validate({"intent": "rewrite", "sentence": "tell me a joke about cats"}, COLS)
+    assert bad["intent"] == "none" and probs
+    only, _ = ai_api._validate({"intent": "agg", "measure": "राशि", "fn": "sum", "sentence": "ignored"}, COLS)
+    assert only["sentence"] == ""
+
+
+def test_schema_offers_rewrite_and_requires_the_sentence_field():
+    sc = ai_api._schema(COLS)
+    assert "rewrite" in sc["properties"]["intent"]["enum"] and "sentence" in sc["required"]
+
+
+def test_a_model_and_a_way_to_run_it_are_both_needed(tmp_path, monkeypatch):
+    monkeypatch.setenv("STELLURA_MODEL", str(tmp_path / "none.gguf"))
+    assert ai_api.available() is False
