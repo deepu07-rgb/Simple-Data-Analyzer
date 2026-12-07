@@ -620,5 +620,16 @@
     if (STL.logStep) try { STL.logStep('agent', { en: 'Merged variant values', hi: 'अलग-अलग लिखे मान मिलाए' }, { en: why || '', hi: why || '' }, {}); } catch (e) { /* the log is optional */ }
     return { cells: cells };
   };
+  // set many cells at once and (optionally) keep only some rows: changes = [{ r, c, v }] with the OLD row numbers, keep = old row numbers to keep, in order. One Undo step.
+  AG.setCells = function (changes, why, keep) {
+    if (!grid()) throw new Error('No table is open.');
+    pushUndo(); var n = 0, removed = 0;
+    changes.forEach(function (x) { var row = rawData[x.r]; if (!row || x.c < 0) return; while (row.length <= x.c) row.push(''); row[x.c] = x.v; try { delete cellFormulaMeta[x.r + ':' + x.c]; } catch (e) { /* older builds */ } n++; });
+    if (keep && keep.length < rawData.length) { removed = rawData.length - keep.length; rekeyRows(keep); var old = rawData; rawData = keep.map(function (i) { return old[i]; }); try { sortCol = -1; } catch (e) { /* older builds */ } }
+    filteredData = null; showTable(); try { populatePanelSelects(); } catch (e) { /* panel lists are optional */ }
+    try { autoSave(); } catch (e) { /* storage full is reported by autoSave */ }
+    if (STL.logStep) try { STL.logStep('agent', { en: 'Tidied the data', hi: 'डेटा साफ़ किया' }, { en: why || '', hi: why || '' }, {}); } catch (e) { /* the log is optional */ }
+    return { cells: n, rows: removed };
+  };
   AG.esc = esc;
 })(typeof window !== 'undefined' ? window : globalThis);

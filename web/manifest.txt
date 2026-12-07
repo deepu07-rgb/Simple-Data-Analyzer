@@ -101,4 +101,8 @@
 @file js/tasks/61-skill-compare.js
 @file js/tasks/62-voice.js
 @file js/tasks/63-skill-people.js
+@file js/tasks/64-skill-tidy.js
+@file js/tasks/65-skill-analytics.js
+@file js/tasks/66-skill-deck.js
+@file js/tasks/67-skill-health.js
 @file html/90-tail.html

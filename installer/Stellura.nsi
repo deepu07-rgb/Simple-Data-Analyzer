@@ -183,6 +183,7 @@ Section "${APP} (required) / प्रोग्राम" SecMain
   SetOverwrite on
   File "..\app.py"
   File "..\ai_api.py"
+  File "..\ai_narrate.py"
   File "..\engine.py"
   File "..\engine_api.py"
   File "..\lexicon.py"

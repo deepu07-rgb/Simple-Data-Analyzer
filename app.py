@@ -71,6 +71,8 @@ from office_api import bp as office_bp  # noqa: E402
 app.register_blueprint(office_bp)
 from ai_api import bp as ai_bp  # noqa: E402  (optional local model; works without it)
 app.register_blueprint(ai_bp)
+from ai_narrate import narrate_bp  # noqa: E402  (optional: words the findings with the local model; every number is checked)
+app.register_blueprint(narrate_bp)
 
 CORS(app, origins=[
     f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}",
