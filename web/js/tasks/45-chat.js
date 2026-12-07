@@ -104,8 +104,10 @@
       if (onlyType && noCols && shortQ) return { res: { intent: 'none', conf: 0, say: T('That answer is not a chart. Ask for a figure by group, for example “… by …”, and then ask for a pie or a table.', 'वह उत्तर चार्ट नहीं है। किसी समूह के अनुसार आँकड़ा पूछें, जैसे “… के अनुसार …”, फिर पाई या तालिका माँगें।') }, nq: raw, read: read, follow: false, type: null };
       var ownQ = res.intent === 'count' && res.conf >= 0.8 && !FOLLOW.test(raw);              // "जोधपुर में स्वीकृत आवेदन" is a question of its own
       if ((FOLLOW.test(raw) && adds) || (!ownQ && shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
-        var r2 = A.parse(C.last.nq + ' ' + nq, ctx.H, ctx.R, ctx.cat);
-        if (r2.conf >= 0.6 && r2.intent !== 'none') { res = r2; nq = C.last.nq + ' ' + nq; follow = true; }
+        // the new question names another value of a column the old one had (Jaipur → Kota): the old value is dropped, not kept beside the new one
+        var oldQ = C.last.nq; (res.vals || []).forEach(function (nv) { ((C.last.res && C.last.res.vals) || []).forEach(function (ov) { if (ov.col === nv.col && String(ov.value).toLowerCase() !== String(nv.value).toLowerCase()) oldQ = oldQ.replace(new RegExp('(^|[^\\w])' + String(ov.value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])', 'ig'), '$1 '); }); });
+        var r2 = A.parse(oldQ + ' ' + nq, ctx.H, ctx.R, ctx.cat);
+        if (r2.conf >= 0.6 && r2.intent !== 'none') { res = r2; nq = oldQ + ' ' + nq; follow = true; }
       }
     }
     return { res: res, nq: nq, read: read, follow: follow, type: onlyType };
@@ -116,13 +118,13 @@
     var C2 = CH();
     return R.map(function (_, i) { return i; }).filter(function (i) { var r = R[i]; return (conds || []).every(function (c) {
       var v = String(r[c.col] == null ? '' : r[c.col]); if (c.op === 'eqcol') { var a1 = C2.num(r[c.col]), b1 = C2.num(r[c.col2]); return a1 !== null && b1 !== null && a1 === b1; }
-      if (c.op === 'in') return c.values.indexOf(v.trim()) >= 0;
-      if (c.op === 'empty') return v.trim() === ''; if (c.op === 'word') return v.toLowerCase().replace(/[^a-z0-9ऀ-ॿ']+/g, ' ').split(' ').indexOf(c.value) >= 0; if (c.op === 'contains') return v.toLowerCase().indexOf(c.value) >= 0; return v.trim() === String(c.value).trim();
+      if (c.op === 'neq') return v.trim().toLowerCase() !== String(c.value).trim().toLowerCase(); if (c.op === 'in') return c.values.indexOf(v.trim()) >= 0;
+      if (c.op === 'empty') return v.trim() === ''; if (c.op === 'years') { var ms = C2.dateMs(r[c.col]); if (ms === null) return false; var yy = new Date(ms).getUTCFullYear(); return (c.value == null || yy >= c.value) && (c.value2 == null || yy <= c.value2); } if (c.op === 'word') return v.toLowerCase().replace(/[^a-z0-9ऀ-ॿ']+/g, ' ').split(' ').indexOf(c.value) >= 0; if (c.op === 'contains') return v.toLowerCase().indexOf(c.value) >= 0; return v.trim() === String(c.value).trim();
     }); });
   }
-  function reduce(v, fn) { if (!v.length) return null; if (fn === 'sum') return v.reduce(function (a, b) { return a + b; }, 0); if (fn === 'median') { var s = v.slice().sort(function (a, b) { return a - b; }); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; } return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
-  function fnWord(fn) { return fn === 'sum' ? T('Total', 'कुल') : fn === 'median' ? T('Median', 'माध्यिका') : fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('Share', 'हिस्सा') : T('Average', 'औसत'); }
-  function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” ' + (c.op === 'in' ? T('is one of ', 'इनमें से: ') + c.values.map(function (v) { return '“' + v + '”'; }).join(', ') : '= “' + c.value + '”'); }).join(T(' and ', ' और ')); }
+  function reduce(v, fn) { if (!v.length) return null; if (fn === 'max') return v.reduce(function (a, b) { return b > a ? b : a; }, v[0]); if (fn === 'min') return v.reduce(function (a, b) { return b < a ? b : a; }, v[0]); if (fn === 'sum') return v.reduce(function (a, b) { return a + b; }, 0); if (fn === 'median') { var s = v.slice().sort(function (a, b) { return a - b; }); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; } return v.reduce(function (a, b) { return a + b; }, 0) / v.length; }
+  function fnWord(fn) { return fn === 'max' ? T('Highest', 'सबसे ज़्यादा') : fn === 'min' ? T('Lowest', 'सबसे कम') : fn === 'sum' ? T('Total', 'कुल') : fn === 'median' ? T('Median', 'माध्यिका') : fn === 'count' ? T('Rows', 'पंक्तियाँ') : fn === 'pct' ? T('Share', 'हिस्सा') : T('Average', 'औसत'); }
+  function condText(ctx, conds) { return (conds || []).map(function (c) { return '“' + ctx.H[c.col] + '” ' + (c.op === 'neq' ? '≠ “' + c.value + '”' : c.op === 'years' ? T('in the years ', 'वर्षों में ') + (c.value == null ? '…' : c.value) + '–' + (c.value2 == null ? '…' : c.value2) : c.op === 'in' ? T('is one of ', 'इनमें से: ') + c.values.map(function (v) { return '“' + v + '”'; }).join(', ') : '= “' + c.value + '”'); }).join(T(' and ', ' और ')); }
   function bigFilter(c) { return c.op === 'in' ? { col: c.col, op: 'iin', value: c.values } : { col: c.col, op: 'ieq', value: c.value }; }   // (conditions are put in the file's own spelling first: rawConds)
 
   function scalar(ctx, I) {

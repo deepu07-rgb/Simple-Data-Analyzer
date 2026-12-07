@@ -1099,6 +1099,19 @@ class Engine:
                 params = list(params) + [str(c.get("value")).strip()]
             elif op == "empty":                                             # the cell is empty
                 extra.append(f"({_col(i)} IS NULL OR trim({_col(i)}) = '')")
+            elif op == "neq":                                               # every row EXCEPT this value (blank cells are not this value, so they stay)
+                extra.append(f"coalesce(lower(trim({_col(i)})), '') <> lower(?)")
+                params = list(params) + [str(c.get("value")).strip()]
+            elif op == "years":                                             # the date falls in these years (either end may be open)
+                lo, hi = c.get("value"), c.get("value2")
+                dd = self._date_dim(d, i)
+                lim, ps = [], []
+                if lo is not None:
+                    lim.append("year(xd) >= ?"); ps.append(int(lo))
+                if hi is not None:
+                    lim.append("year(xd) <= ?"); ps.append(int(hi))
+                extra.append(f"{_col(i)} IN (SELECT v FROM {dd} WHERE xd IS NOT NULL{''.join(' AND ' + x for x in lim)})")
+                params = list(params) + ps
             elif op == "word":                                              # the text contains this whole word
                 extra.append(f"list_contains({self.WORDS_SQL.format(c=_col(i))}, lower(?))")
                 params = list(params) + [str(c.get("value")).strip()]
@@ -1114,7 +1127,7 @@ class Engine:
             n, v = cur.execute(f"SELECT count(NULLIF(trim({c}), '')), count(DISTINCT NULLIF(trim({c}), '')) FROM {d['table']}{w}", params).fetchone()
             return {"n": n, "value": v, "total": d["rows"]}
         x = _num(self._check_col(d, y))
-        expr = {"sum": f"sum({x})", "avg": f"avg({x})", "median": f"quantile_cont({x}, 0.5)"}.get(fn)
+        expr = {"sum": f"sum({x})", "avg": f"avg({x})", "median": f"quantile_cont({x}, 0.5)", "min": f"min({x})", "max": f"max({x})"}.get(fn)
         if not expr:
             raise EngineError("Unknown calculation.")
         n, v = cur.execute(f"SELECT count({x}), {expr} FROM {d['table']}{w}", params).fetchone()

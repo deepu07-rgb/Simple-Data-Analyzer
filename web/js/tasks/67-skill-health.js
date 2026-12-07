@@ -39,6 +39,9 @@
       validity: rows ? Math.max(0, 1 - Object.keys(bad).length / rows) : 1
     };
     var score = Math.round(100 * (0.35 * parts.completeness + 0.25 * parts.format + 0.15 * parts.uniformity + 0.10 * parts.uniqueness + 0.15 * parts.validity));
+    // an average hides one broken column in a big file (6 % text numbers + 15 % odd dates still averaged 99): one column that is more than 5 % / 20 % to fix or empty caps the score
+    var worst = 0; colInfo.forEach(function (ci) { var share = Math.max(ci.nb ? ci.fixes / ci.nb : 0, 1 - ci.filled); if (share > worst) worst = share; });
+    if (worst > 0.2) score = Math.min(score, 74); else if (worst > 0.05) score = Math.min(score, 89);
     var grade = score >= 90 ? 'tidy' : score >= 75 ? 'good' : score >= 55 ? 'attention' : 'messy';
     var fixes = props.map(function (p) { return { col: p.col, op: p.op, count: p.count }; }).sort(function (a, b) { return b.count - a.count; });
     return { score: score, grade: grade, parts: parts, columns: colInfo, fixes: fixes, rows: rows, cells: cellTot, emptyRows: ro.empty.length, dupRows: ro.dup.length, auditRows: Object.keys(bad).length };
