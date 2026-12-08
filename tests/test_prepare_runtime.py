@@ -30,6 +30,8 @@ def fake(tmp, with_pyd=True, so=False):
     (d / "python.exe").write_text("x"); (d / "python311._pth").write_text(P.patch_pth("python311.zip\n.\n#import site\n"))
     for mod in P.REQUIRED.values():
         (sp / mod).mkdir()
+    for n in P.STDLIB_PYD:
+        (d / n).write_text("x")
     if with_pyd:
         for mod in P.COMPILED:
             if mod != "duckdb":
@@ -60,3 +62,27 @@ def test_installer_guard_and_start_bat_tell_people_what_to_do():
     assert "!error" in nsi and "prepare_runtime.py" in nsi and "site-packages" in nsi
     assert "prepare_runtime.py" in (ROOT / "README.md").read_text(encoding="utf-8")
     assert "runtime/python/Lib/" in (ROOT / ".gitignore").read_text()
+
+
+def test_missing_standard_library_extensions_are_found_and_restored(tmp_path):
+    """The embeddable Python's .pyd files (select.pyd ...) were once lost to a "*.py[cod]" git rule: Flask then could not start on Windows."""
+    import io, zipfile
+    d = fake(tmp_path / "a"); (d / "select.pyd").unlink(); (d / "_ssl.pyd").unlink()
+    probs = " ".join(P.check(d))
+    assert "select.pyd" in probs and "_ssl.pyd" in probs
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n in P.STDLIB_PYD + ["python311._pth", "python311.zip", "extra.dll"]:
+            z.writestr(n, "from-zip")
+    seen = []
+    added = P.restore_stdlib(d, fetch=lambda url: (seen.append(url), buf.getvalue())[1])
+    assert sorted(added) == ["_ssl.pyd", "extra.dll", "select.pyd"]                # only what was missing; the patched ._pth and existing files stay
+    assert "from-zip" not in (d / "_socket.pyd").read_text() and "from-zip" not in (d / "python311._pth").read_text()
+    assert seen and seen[0].startswith("https://www.python.org/ftp/python/3.11.") and seen[0].endswith("-embed-amd64.zip")
+    assert P.check(d) == [] and P.restore_stdlib(d, fetch=lambda u: 1 / 0) == []   # complete: nothing is fetched
+
+
+def test_embed_version_is_read_from_the_dll(tmp_path):
+    d = tmp_path / "p"; d.mkdir(); (d / "python311.dll").write_bytes(b"\x00junk\x003.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024)\x00")
+    assert P.embed_version(d) == "3.11.9"
+    assert P.embed_version(ROOT / "runtime" / "python") in (None, "3.11.9")
