@@ -6,6 +6,8 @@ name: Build Windows installer
 #
 # Start it: GitHub > Actions > "Build Windows installer" > Run workflow.
 on:
+  pull_request:
+    paths: [".github/workflows/build-installer.yml"]     # a change to this file proves itself before it is merged
   workflow_dispatch:
     inputs:
       release:
