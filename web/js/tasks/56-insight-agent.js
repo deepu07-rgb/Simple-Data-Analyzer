@@ -29,6 +29,10 @@
   var FALLING = /\b(fall|falling|declin\w+|decreas\w+|drop\w*|shrink\w*|downward|downhill|weaken\w*|sinking|down|ghat\w*|gir\w*)\b|घट|गिरावट|गिर/i, RISING = /\b(rising|growing|increas\w+|upward|uphill|improv\w+|strengthen\w*|up|badh\w*)\b|बढ़|बढ़त/i;
   var TRENDW = /\b(trend\w*|direction|month\s*by\s*month|over\s+time|monthly|steadily|consistently)\b|रुझान|महीने\s*दर|ट्रेंड/i, ANYW = /\b(any|which|is\s+there|are\s+there|koi|kaun|kaunsa|kaunse|kis|kisi)\b|कोई|कौन|किस|कौनसा|कौन-सा/i;
   var HIW = /\b(most|highest|max(?:imum)?|best|top|biggest|largest|greatest|peak|zyada|jyada|adhik|sabse\s+(?:zyada|jyada|adhik|bada|achha|accha|achchha|acha)|better|strongest)\b|शीर्ष|टॉप|सबसे\s*(?:ज़्यादा|ज्यादा|अधिक|बड़ा|अच्छा)|अधिकतम|सर्वाधिक/i, LOW = /\b(least|lowest|min(?:imum)?|worst|bottom|smallest|fewest|weakest|kam|sabse\s+(?:kam|chhota|chota))\b|सबसे\s*(?:कम|छोटा|खराब)|न्यूनतम|सबसे\s+कम/i;
+  // a value named in the question (a designation, a district …) becomes a filter, whatever number it is asked about
+  function valueConds(raw, ctx, skip) { var out = []; try { ((A.parse(raw, ctx.H, ctx.R, ctx.cat) || {}).vals || []).forEach(function (v) { if (skip.indexOf(v.col) < 0 && !out.some(function (x) { return x.col === v.col; })) out.push({ col: v.col, op: 'ieq', value: v.value }); }); } catch (e) { /* no value filters */ } return out; }
+  var BARECOUNT = /^\s*(?:the\s+)?(?:employees?|staff|people|persons?|workers?|karmachari\w*|कर्मचारी)\s+(?:with|having|whose|earning|drawing|paid|getting)\b/i;      // “employees with basic pay between 30000 and 35000”: a count
+  var EARNW = /\b(earn\w*|draw|draws|drawing|paid|gets?|getting|receive\w*)\b/i;
   var COUNTW = /\b(how\s+many|number\s+of|count|kitne|kitni|kitna)\b|कितने|कितनी|गिनती|संख्या/i;
   var CMP = [[/\b(?:more\s+than|greater\s+than|higher\s+than|above|over|exceed(?:s|ing)?|beyond|bigger\s+than|longer\s+than|at\s+least)\b|से\s*(?:ज़्यादा|ज्यादा|अधिक|ऊपर)/i, '>'], [/\b(?:less\s+than|fewer\s+than|lower\s+than|below|under|smaller\s+than|shorter\s+than|at\s+most|within)\b|से\s*(?:कम|नीचे)/i, '<']];
   var ARRANGE = /\b(?:one\s+row\s+per|single\s+header|merge\s+(?:the\s+)?headers?|fix\s+(?:the\s+)?(?:headers?|heading|layout|format)|data\s+arrang\w*|excel\s+(?:skill|arrang\w*)|(?:make|set)\s+(?:this|the|my)\s+(?:file|data|sheet|excel)\s+(?:ready|proper|usable|clean|tidy|right))\b|\b(?:arrange|re-?arrange|organi[sz]e|restructure|reshape|re-?format)\s+(?:this|the|my|whole|entire)?\s*(?:whole\s+|entire\s+)?(?:file|data|sheet|excel|table|records?)\b(?!.*\b(?:by|according|ascending|descending|alphabet\w*|order)\b)|(?:फ़?ाइल|डेटा|शीट)\s*(?:को\s*)?(?:व्यवस्थित|सजाओ)|व्यवस्थित\s*करो/i;
@@ -78,7 +82,11 @@
 
     // RANGE: “what is the pay range”, “range of basic pay”, “minimum and maximum basic pay”: lowest, highest, middle and average of one number
     if (/\b(range|spread|min(?:imum)?\s+(?:and|&|to)\s+max(?:imum)?|lowest\s+(?:and|to)\s+highest|smallest\s+(?:and|to)\s+(?:largest|biggest))\b|न्यूनतम\s+और\s+अधिकतम/i.test(raw) && !hasBy && !/\bage\s+range|\bbands?\b|\bbuckets?\b/i.test(raw)) {
-      var rm = named.filter(function (c) { return c.measure; })[0] || (K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null); if (rm) return { kind: 'range', col: rm.i, text: raw };
+      var rm = named.filter(function (c) { return c.measure; })[0] || (K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null); if (rm) return { kind: 'range', col: rm.i, text: raw, conds: valueConds(raw, ctx, [rm.i]) };
+    }
+    // THE EARLIEST / LATEST DATE: “latest joining year”, “senior most employee joined in which year”, “when did the first person join”
+    if (dc && !hasBy && !COUNTW.test(both) && /\b(latest|last|most\s+recent|newest|junior\s*most|earliest|first|oldest|senior\s*most|pehla|pehle|aakhri|akhri)\b/i.test(raw) && /\b(join\w*|hir(?:ed|ing)|appoint\w*|recruit\w*|bharti|date|year|when)\b|भर्ती|नियुक्त/i.test(raw) && !/\b(top|bottom|first|last)\s+\d/i.test(raw)) {
+      var late = /\b(latest|last|most\s+recent|newest|junior\s*most|aakhri|akhri)\b/i.test(raw); return { kind: 'dateext', col: dc.i, fn: late ? 'max' : 'min', text: raw, conds: valueConds(raw, ctx, [dc.i]) };
     }
     // SAME VALUE AS ONE ROW: “how many employees have the same basic pay as employee RJ0000500”
     var UNITF = function (t) { return t.replace(/(\d),(\d{3})/g, '$1$2').replace(/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|लाख|crores?|करोड़|cr|thousand|hazaar|hazar|हज़ार|हजार|k)\b/gi, function (m0, n, u) { u = u.toLowerCase(); return String(Math.round(parseFloat(n) * (/^(lakh|lac|लाख)/.test(u) ? 1e5 : /^(crore|करोड़|cr)/.test(u) ? 1e7 : 1e3) * 1000) / 1000); }); };
@@ -88,7 +96,7 @@
     }
     // WHO HAS THE HIGHEST / LOWEST (a big file: the people skill reads only the rows in the editor): the value, then the people who hold it
     if (ctx.big && /\b(who|which\s+(?:employee|person|worker|staff)|kaun|kiska|kiski)\b|कौन|किसका|किसकी/i.test(raw) && (HIW.test(both) || LOW.test(both)) && HIW.test(both) !== LOW.test(both) && !hasBy && !/\b(top|bottom)\s+\d|\b(first|last)\s+\d/i.test(both)) {
-      var xm = named.filter(function (c) { return c.measure; })[0]; if (xm) return { kind: 'extreme', col: xm.i, fn: HIW.test(both) ? 'max' : 'min', text: raw };
+      var xm = named.filter(function (c) { return c.measure; })[0]; if (xm) return { kind: 'extreme', col: xm.i, fn: HIW.test(both) ? 'max' : 'min', text: raw, conds: valueConds(raw, ctx, [xm.i]) };
     }
     // HAVING: “which designation has more than 20000 employees”, “how many districts have above 5000 staff”, “districts with average basic pay below 30000”
     var hgrp = grp.length ? grp : named.filter(function (c) { return c.cat && !c.measure && !c.date && c.vals && c.vals.length >= 2 && c.vals.length <= 60; });
@@ -105,13 +113,14 @@
 
     // COUNT … where a number passes a test
     var soleNum = K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null;      // one number column: “employees earn less than 20000” can only mean that one
-    if (COUNTW.test(both) && (ROWW.test(both) || named.length || (soleNum && PEOPLEW.test(both))) && !hasBy) {
+    var yearsAsked = /\b(?:19|20)\d{2}\s*(?:and|to|-|–)\s*(?:19|20)\d{2}\b/.test(raw) && dc && /\b(join\w*|hire\w*|hired|recruit\w*|appoint\w*|bharti|retire\w*|born|year|years|saal|sal)\b|भर्ती|नियुक्त|वर्ष|साल/i.test(raw);      // “joined between 2008 and 2012”: years of a date column, not a pay limit
+    if ((COUNTW.test(both) || BARECOUNT.test(raw)) && (ROWW.test(both) || named.length || (soleNum && (PEOPLEW.test(both) || EARNW.test(both)))) && !hasBy && !yearsAsked) {
       var op = null; CMP.forEach(function (c) { if (!op && (c[0].test(raw) || c[0].test(text))) op = c[1]; });
       // “1 lakh”, “2.5 crore”, “50 thousand”, “50k”, “1 लाख”: the number is written with its unit
       var UNIT = function (t) { return t.replace(/(\d),(\d{3})/g, '$1$2').replace(/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|लाख|crores?|करोड़|cr|thousand|hazaar|hazar|हज़ार|हजार|k)\b/gi, function (m0, n, u) { u = u.toLowerCase(); return String(Math.round(parseFloat(n) * (/^(lakh|lac|लाख)/.test(u) ? 1e5 : /^(crore|करोड़|cr)/.test(u) ? 1e7 : 1e3) * 1000) / 1000); }); };
       var ut = UNIT(text), bw = /\bbetween\s+(\d+(?:\.\d+)?)\s*(?:and|to|-|–)\s*(\d+(?:\.\d+)?)\b|\b(\d+(?:\.\d+)?)\s*(?:se|से)\s*(\d+(?:\.\d+)?)\s*(?:ke|के)?\s*(?:beech|bich|बीच|tak|तक)\b/i.exec(UNIT(raw)) || /\bbetween\s+(\d+(?:\.\d+)?)\s*(?:and|to|-|–)\s*(\d+(?:\.\d+)?)\b/i.exec(ut);
       var nm = bw ? null : /(?:^|[^\w.])(\d[\d,]*(?:\.\d+)?)(?=\s*(?:days?|din|दिन|%|rs|₹|rupees?|kg|quintals?|units?|times|se\b|से|$|[\s?.!,]))/i.exec(ut);
-      var tcol = named.filter(function (c) { return nameIs(c, K.SALEW) || true; })[0] || (soleNum && (ROWW.test(both) || PEOPLEW.test(both)) ? soleNum : null);      // “how many employees earn less than 20000”: the file has one number column, so that is the one
+      var tcol = named.filter(function (c) { return nameIs(c, K.SALEW) || true; })[0] || (soleNum && (ROWW.test(both) || PEOPLEW.test(both) || EARNW.test(both)) ? soleNum : null);      // “how many employees earn less than 20000”: the file has one number column, so that is the one
       // “female employees with basic pay above 40000”: a value of another column named in the sentence is part of the test (it was dropped before, which counted everyone)
       var vcs = []; try { ((A.parse(raw, ctx.H, ctx.R, ctx.cat) || {}).vals || []).forEach(function (v) { if (tcol && v.col !== tcol.i && !vcs.some(function (x) { return x.col === v.col; })) vcs.push({ col: v.col, op: 'ieq', value: v.value }); }); } catch (e) { /* no value filters */ }
       // “how many people draw salary above the average”: the limit is a figure counted from the file (average / median), then the rows are counted against it
@@ -365,7 +374,7 @@
   function idCols(ctx) { var c = ctx.H.map(function (h, i) { return IDHEAD.test(String(h)) ? i : -1; }).filter(function (i) { return i >= 0; }); return c; }
   function lookupRead(raw, text, ctx, named) {
     var toks = idTokens(raw); if (!toks.length) return null;
-    var wantsRecord = /\b(id|code|number|emp|employee|karmachari|record|details?|file|ppo|pan)\b|कोड|आईडी|कर्मचारी|कार्मिक|नंबर/i.test(raw + ' ' + text);
+    var wantsRecord = /\b(id|code|number|emp|employee|karmachari|record|details?|file|ppo|pan)\b|कोड|आईडी|कर्मचारी|कार्मिक|नंबर/i.test(raw + ' ' + text) || named.length > 0;      // “what is the basic pay of RJ0002000”: the column named is the field wanted
     if (ctx.big) { var tk = toks.filter(function (t) { return /[A-Za-z]/.test(t) && /\d/.test(t) && t.length >= 6; })[0]; return tk && wantsRecord ? { kind: 'lookup', token: tk, text: raw, ask: text, hit: null } : null; }
     var S = STL.source(ctx), found = null;
     for (var i = 0; i < toks.length && !found; i++) {
@@ -625,13 +634,24 @@
     });
   }
 
+  function condSay(ctx, cd) { return cd && cd.length ? ' — ' + cd.map(function (c) { return String(c.value); }).join(', ') : ''; }
   function answerRange(q, ctx, r) {
     var S = STL.source(ctx), H = ctx.H;
-    return Promise.all([S.total(r.col, 'min', []), S.total(r.col, 'max', []), S.total(r.col, 'median', []), S.total(r.col, 'avg', [])]).then(function (x) {
+    var cd = r.conds || [];
+    return Promise.all([S.total(r.col, 'min', cd), S.total(r.col, 'max', cd), S.total(r.col, 'median', cd), S.total(r.col, 'avg', cd)]).then(function (x) {
       if (x[0].v === null || x[0].v === undefined) return say('<b>' + esc(T('“' + H[r.col] + '” has no numbers.', '“' + H[r.col] + '” में कोई संख्या नहीं।')) + '</b>');
-      return head(T('Range of “' + H[r.col] + '”', '“' + H[r.col] + '” का दायरा')) + '<div class="ch-big">' + esc(fmt(x[0].v)) + ' – ' + esc(fmt(x[1].v)) + '</div>' +
+      return head(T('Range of “' + H[r.col] + '”', '“' + H[r.col] + '” का दायरा') + condSay(ctx, cd)) + '<div class="ch-big">' + esc(fmt(x[0].v)) + ' – ' + esc(fmt(x[1].v)) + '</div>' +
         table([T('Measure', 'माप'), T('Value', 'मान')], [[T('Lowest', 'सबसे कम'), fmt(x[0].v)], [T('Middle (median)', 'बीच का (माध्यिका)'), fmt(x[2].v)], [T('Average', 'औसत'), fmt(x[3].v)], [T('Highest', 'सबसे ज़्यादा'), fmt(x[1].v)]], ['left', 'right']) +
-        used(ctx, x[0].nv !== undefined ? x[0].nv : (ctx.big && root.BIG ? root.BIG.total : ctx.R.length), [r.col]);
+        used(ctx, x[0].nv !== undefined ? x[0].nv : (ctx.big && root.BIG ? root.BIG.total : ctx.R.length), [r.col].concat(cd.map(function (c) { return c.col; })));
+    });
+  }
+  function answerDateExt(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H, cd = r.conds || [];
+    return S.months(r.col, -1, 'count', cd).then(function (m) {
+      var keys = (m.keys || []).filter(function (k, i) { return (m.n ? m.n[i] : 1) > 0; }); if (!keys.length) return say('<b>' + esc(T('“' + H[r.col] + '” has no dates.', '“' + H[r.col] + '” में कोई तारीख़ नहीं।')) + '</b>');
+      var k = r.fn === 'max' ? keys[keys.length - 1] : keys[0], yr = k.slice(0, 4);
+      return head(T((r.fn === 'max' ? 'Latest' : 'Earliest') + ' “' + H[r.col] + '”', (r.fn === 'max' ? 'सबसे नई' : 'सबसे पुरानी') + ' “' + H[r.col] + '”') + condSay(ctx, cd)) + '<div class="ch-big">' + esc(yr) + ' <small>' + esc(T('(month ' + k + ')', '(माह ' + k + ')')) + '</small></div>' +
+        used(ctx, ctx.big && root.BIG ? root.BIG.total : ctx.R.length, [r.col].concat(cd.map(function (c) { return c.col; })));
     });
   }
   function answerSame(q, ctx, r) {
@@ -648,12 +668,14 @@
   }
   function answerExtreme(q, ctx, r) {
     var S = STL.source(ctx), H = ctx.H, hi = r.fn === 'max';
-    return S.total(r.col, r.fn, []).then(function (t) {
+    var cd = r.conds || [];
+    return S.total(r.col, r.fn, cd).then(function (t) {
       if (t.v === null || t.v === undefined) return say('<b>' + esc(T('“' + H[r.col] + '” has no numbers.', '“' + H[r.col] + '” में कोई संख्या नहीं।')) + '</b>');
-      return S.find(String(t.v), [r.col]).then(function (hits) {
+      return S.find(String(t.v), [r.col]).then(function (hits0) {
+        var hits = hits0.filter(function (h) { return cd.every(function (c) { return String(h.row[c.col] == null ? '' : h.row[c.col]).trim().toLowerCase() === String(c.value).trim().toLowerCase(); }); });
         var idc = idCols(ctx)[0], nmc = ctx.H.map(function (h, i) { return /\bname\b|नाम/i.test(String(h)) && !/pan|father|पिता|पति/i.test(String(h)) ? i : -1; }).filter(function (i) { return i >= 0; })[0];
         var show = []; [idc, nmc, r.col].concat(groupCols(ctx).slice(0, 3).map(function (c) { return c.i; })).forEach(function (i) { if (i !== undefined && i >= 0 && show.indexOf(i) < 0) show.push(i); });
-        var html = head(T((hi ? 'Highest' : 'Lowest') + ' “' + H[r.col] + '”', (hi ? 'सबसे ज़्यादा' : 'सबसे कम') + ' “' + H[r.col] + '”')) + '<div class="ch-big">' + esc(fmt(t.v)) + '</div>';
+        var html = head(T((hi ? 'Highest' : 'Lowest') + ' “' + H[r.col] + '”', (hi ? 'सबसे ज़्यादा' : 'सबसे कम') + ' “' + H[r.col] + '”') + condSay(ctx, cd)) + '<div class="ch-big">' + esc(fmt(t.v)) + '</div>';
         if (hits.length) html += table(show.map(function (i) { return H[i]; }), hits.map(function (h) { return show.map(function (i) { return String(h.row[i] == null ? '' : h.row[i]); }); })) + (hits.length >= 5 ? say(esc(T('Up to 5 people are shown; more may hold the same value.', 'अधिकतम 5 लोग दिखाए गए हैं; और के पास भी यही मान हो सकता है।'))) : '');
         else html += say(esc(T('I could not find who holds this value (it may be written with decimals).', 'यह मान किसके पास है यह नहीं मिला (शायद दशमलव में लिखा है)।')));
         return html + used(ctx, ctx.big && root.BIG ? root.BIG.total : ctx.R.length, [r.col]);
@@ -685,6 +707,7 @@
     else if (r.kind === 'lookup') work = answerLookup(q, ctx, r);
     else if (r.kind === 'samevalue') work = answerSame(q, ctx, r);
     else if (r.kind === 'range') work = answerRange(q, ctx, r);
+    else if (r.kind === 'dateext') work = answerDateExt(q, ctx, r);
     else if (r.kind === 'extreme') work = answerExtreme(q, ctx, r);
     else if (r.kind === 'having') work = answerHaving(q, ctx, r);
     else if (r.kind === 'arrange') work = answerArrange(q, ctx, r);
