@@ -1,0 +1,56 @@
+/* ============================================================================ */
+/*  Readable text in BOTH themes.                                                */
+/*  The glass dialogs / side panels (06-components-p3.css) took their text colours from tokens that were */
+/*  only ever defined for the dark theme, so in the light theme they showed pale lilac text on a white   */
+/*  panel (Export Excel / PDF, every side panel, the keyboard-shortcuts and help dialogs).               */
+/*  The tokens now follow the theme, and a light panel is a solid light surface instead of a see-through */
+/*  one that turned grey over the dark backdrop.                                                         */
+/* ============================================================================ */
+:root{
+  --on-surface:var(--text-primary);
+  --on-surface-muted:var(--text-secondary);
+  --p3-primary:var(--accent);
+}
+[data-theme="dark"]{
+  --p3-primary:var(--dd-primary,#ddb8ff);
+}
+:root:not([data-theme="dark"]) .modal:not(.terms-modal){
+  background:rgba(255,255,255,.98)!important;
+  border-color:rgba(126,34,206,.20)!important;
+  box-shadow:0 32px 80px rgba(20,10,45,.35),0 0 0 1px rgba(126,34,206,.08)!important
+}
+:root:not([data-theme="dark"]) .panel{
+  background:rgba(255,255,255,.97)!important;
+  border-left-color:rgba(126,34,206,.18)!important;
+  box-shadow:-8px 0 40px rgba(20,10,45,.20)!important
+}
+:root:not([data-theme="dark"]) .modal:not(.terms-modal) .modal-actions{border-top-color:rgba(126,34,206,.14)!important}
+:root:not([data-theme="dark"]) .panel-header{border-bottom-color:rgba(126,34,206,.14)!important}
+
+/* ---- small grey text (row numbers, column letters, hints, captions): at least 4.5 : 1 on the surface it sits on ---- */
+:root{--text-muted:#6b5f86}
+[data-theme="dark"]{--text-muted:#a99bb8}
+.rcp-meta{color:var(--text-muted)}
+#sql-engine-badge.sql-active{color:#0f7a55!important}
+[data-theme="dark"] #sql-engine-badge.sql-active{color:#34d399!important}
+/* ---- dark theme: active tabs were white on lilac, inactive ones light grey on a pale strip, the report preview a white sheet with light text ---- */
+[data-theme="dark"] .docs-tab.active,[data-theme="dark"] .intel-tab.active{color:#1c1430}
+[data-theme="dark"] .fs-tab{background:transparent;color:var(--text-secondary)}
+[data-theme="dark"] .fs-tab.active{color:var(--accent)}
+[data-theme="dark"] .rcp-logo-ph,[data-theme="dark"] .rcp-brand{color:#4b2a8a}
+[data-theme="dark"] .rcp-meta{color:#5a6577}
+[data-theme="dark"] .dash-kpi b{color:#b4a7f5}
+#chatLang{color:var(--text-primary)}
+.product-subtitle{opacity:1!important;color:var(--text-secondary)!important}
+[data-theme="dark"] #chatThread .ch-card .prj-h b{color:#b4a7f5}
+:root:not([data-theme="dark"]) #welcome .hero-section > div:first-of-type{color:#0e7490!important;text-shadow:none!important}
+/* ---- dark theme: --accent is a pale lilac, so anything filled with it needs dark text, not white ---- */
+[data-theme="dark"] .chat-lang-btn.active,[data-theme="dark"] .fmt-btn.active,[data-theme="dark"] .intel-tab.active,[data-theme="dark"] .docs-tab.active,
+[data-theme="dark"] .dd-dash-btn:hover,[data-theme="dark"] .big-val:hover,[data-theme="dark"] .big-badge,[data-theme="dark"] #bigview .tb-btn.success,
+[data-theme="dark"] .stl-step-n,[data-theme="dark"] .stl-badge,[data-theme="dark"] .stl-count,[data-theme="dark"] .stl-pal-i.sel,
+[data-theme="dark"] .stl-ins-menu button:hover,[data-theme="dark"] .lt-chip:hover,[data-theme="dark"] .drag-slot .slot-field,[data-theme="dark"] .pivot-field{color:#1c1430}
+[data-theme="dark"] .stl-pal-i.sel em{color:rgba(28,20,48,.78)}
+[data-theme="dark"] .ch-ok{color:#5eead4}
+[data-theme="dark"] .dash-find b{color:#c4b5fd}
+.dash-foot{opacity:1}
+.dash-tools{opacity:.6}

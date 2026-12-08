@@ -178,7 +178,10 @@
     // "GPA" matches both Pre_ and Post_: unless the question says pre / before, the end of the pair is meant
     hasPair.forEach(function (pr) { var a = named.filter(function (x) { return x.c.i === pr.after; })[0], b = named.filter(function (x) { return x.c.i === pr.before; })[0]; if (a && b && a.sc >= b.sc) { named = named.filter(function (x) { return x !== b; }); alts.push({ col: b.c, word: qw[b.pos] }); } });
     var vals = valueHits(cat, q, qw), adj = adjacentHits(cat, q);
-    adj.forEach(function (a) { vals = vals.filter(function (v) { return v.col !== a.col; }); vals.push(a); });
+    adj.forEach(function (a) {                                                          // “Pay Level L5 or L6”: the value named right after the column wins, the other values of that column stay as its siblings
+      var rest = vals.filter(function (v) { return v.col === a.col && String(v.value).toLowerCase() !== String(a.value).toLowerCase(); });
+      vals = vals.filter(function (v) { return v.col !== a.col; }); vals.push(a); rest.forEach(function (v) { vals.push(v); });
+    });
     synHits(cat, q, vals).forEach(function (h) { vals.push(h); });
     vals.sort(function (a, b) { return b.len - a.len; });
     var byPos = function (a, b) { return a.pos - b.pos; };
@@ -220,6 +223,8 @@
     if (YR && yc0 && !ycol.length && !RX.by.test(q) && !RX.trend.test(q) && (RX.count.test(q) || countW || (aggW && meas.length && /\b(joined|join|hired|appointed|after|before|since|between|during|in)\b|के बाद|से पहले/i.test(q)))) {
       var y1 = +YR[0], y2 = +YR[YR.length - 1], lo = null, hi = null, lab;
       if (/\bbetween\b|\bfrom\b[^.]*\bto\b|\b(?:19|20)\d\d\s*(?:-|to|and|से)\s*(?:19|20)\d\d\b/i.test(q) && YR.length >= 2) { lo = Math.min(y1, y2); hi = Math.max(y1, y2); lab = 'is in ' + lo + '–' + hi; }
+      else if (/\b(?:or|and)\s+(?:later|after|onwards?|above|newer|more\s+recent)\b/i.test(q)) { lo = y1; lab = 'is ' + y1 + ' or later'; }
+      else if (/\b(?:or|and)\s+(?:earlier|before|prior|older|below)\b/i.test(q)) { hi = y1; lab = 'is ' + y1 + ' or earlier'; }
       else if (/\b(after|post|beyond|later than)\b|के बाद/i.test(q)) { lo = y1 + 1; lab = 'is after ' + y1; }
       else if (/\b(since|from|onwards?)\b/i.test(q)) { lo = y1; lab = 'is ' + y1 + ' or later'; }
       else if (/\b(before|prior to|earlier than)\b|से पहले/i.test(q)) { hi = y1 - 1; lab = 'is before ' + y1; }
@@ -370,7 +375,16 @@
       var GENH = /^(पंक्त|पंक्ति|रिकॉर्ड|रिकार्ड|प्रविष्टि|एंट्री|लोग|व्यक्ति|आवेदन|मामल|प्रकरण|संख्य|कुल)/;
       var left = A.words(q).map(stem).filter(function (w) { return !STOP[w] && !GEN.test(w) && !GENH.test(w) && !/^\d+$/.test(w) && !used[w] && !named.some(function (x) { return x.c.words.indexOf(w) >= 0; }) && !/^(count|different|distinct|unique)$/.test(w) && !isRowNoun(w); });
       if (!fv.length && !wcond && left.length) return done({ intent: 'none', conf: 0, say: 'I could not match “' + left.slice(0, 3).join(' ') + '” to a column or a value of this file, so I did not count anything.' });
-      var cc = fv.map(function (v) { return v.neg ? { col: v.col, op: 'neq', value: v.value } : { col: v.col, value: v.value }; }).concat(wcond ? [wcond] : []), parts = fv.map(function (v) { return '“' + headers[v.col] + '” ' + (v.neg ? '≠' : '=') + ' “' + v.value + '”'; }).concat(wcond ? ['“' + headers[wcond.col] + '” contains the word “' + wcond.value + '”'] : []);
+      // several values of ONE column in a sentence: “L5 or L6”, “Jaipur and Kota” (any of them), “neither retired nor suspended” (none of them)
+      var cc = [], parts = [], joined = /\b(or|and|aur|ya|nor)\b|[,&\/]/i.test(q), none = /\bneither\b/i.test(q);
+      fv.forEach(function (v) {
+        var sib = []; vals.forEach(function (w) { if (w.col === v.col && String(w.value).toLowerCase() !== String(v.value).toLowerCase() && !sib.some(function (x) { return String(x).toLowerCase() === String(w.value).toLowerCase(); }) && !vals.some(function (z) { return z !== w && z.col === w.col && String(z.value).length > String(w.value).length && String(z.value).toLowerCase().indexOf(String(w.value).toLowerCase()) >= 0; })) sib.push(w.value); });
+        var hdr = '“' + headers[v.col] + '”';
+        if (joined && sib.length && !v.neg && !none) { cc.push({ col: v.col, op: 'in', values: [v.value].concat(sib) }); parts.push(hdr + ' is “' + [v.value].concat(sib).join('” or “') + '”'); }
+        else if (none && sib.length) { [v.value].concat(sib).forEach(function (x) { cc.push({ col: v.col, op: 'neq', value: x }); parts.push(hdr + ' ≠ “' + x + '”'); }); }
+        else { cc.push(v.neg ? { col: v.col, op: 'neq', value: v.value } : { col: v.col, value: v.value }); parts.push(hdr + ' ' + (v.neg ? '≠' : '=') + ' “' + v.value + '”'); }
+      });
+      if (wcond) { cc.push(wcond); parts.push('“' + headers[wcond.col] + '” contains the word “' + wcond.value + '”'); }
       return done({ intent: 'count', conds: cc, conf: 0.85, say: parts.length ? 'You want to count the rows where ' + parts.join(' and ') + '.' : 'You want to count the rows.' });
     }
     // ---- "category wise applications", "applications by district": rows for each group, when no number is named
@@ -402,7 +416,7 @@
       var rowsAsked = qw.some(function (w) { return ROWNOUN.test(w) || /^(आवेदन|आवेदक|पंक्त|पंक्ति|मामल|प्रकरण|कर्मचार|व्यक्ति|लाभार्थ|किसान|छात्र)/.test(w); });
       if (!m && !isTop && rowsAsked) return done({ intent: 'count', conds: vcols.map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8, say: vcols.length ? 'You want to count the rows where ' + condSay(vcols) + '.' : 'You want to count the rows.' });   // "कुल कितने आवेदन हैं", "total applications"
       if (!m) { var anyM = cat.filter(function (c) { return c.measure; }); return done({ intent: 'ask_y', conf: 0.3, say: 'Which number do you mean?', choices: anyM.slice(0, 6).map(function (c) { return c.name; }) }); }
-      if (g && (RX.by.test(q) || isTop)) { var low = /\b(lowest|smallest|least|worst|minimum|bottom)\b|सबसे कम|न्यूनतम/i.test(q), fnG = m.p && STL.charts.avgy(m.p) ? 'avg' : (isAgg ? fn : STL.charts.fnFor(m.p)); return done({ intent: isTop ? 'top' : 'agg_by', y: m.i, x: g.i, fn: fnG, sort: low ? 'asc' : 'desc', conf: 0.85, say: (isTop ? (low ? 'You want to see which “' + g.name + '” has the lowest ' : 'You want to see which “' + g.name + '” has the highest ') : 'You want the ' + (fnG === 'sum' ? 'total ' : (fnG === 'median' ? 'median ' : 'average ')) + 'of ') + '“' + m.name + '”' + (isTop ? '.' : ' for each “' + g.name + '”.') }); }
+      if (g && (RX.by.test(q) || isTop)) { var low = /\b(lowest|smallest|least|worst|minimum|bottom)\b|सबसे कम|न्यूनतम/i.test(q), fnX = /\b(maximum|max)\b|अधिकतम/i.test(q) ? 'max' : /\b(minimum|min)\b|न्यूनतम/i.test(q) ? 'min' : null, fnG = fnX || (m.p && STL.charts.avgy(m.p) ? 'avg' : (isAgg ? fn : STL.charts.fnFor(m.p))); return done({ intent: isTop ? 'top' : 'agg_by', y: m.i, x: g.i, fn: fnG, sort: low ? 'asc' : 'desc', conf: 0.85, say: (isTop ? (low ? 'You want to see which “' + g.name + '” has the lowest ' : 'You want to see which “' + g.name + '” has the highest ') : 'You want the ' + (fnG === 'sum' ? 'total ' : (fnG === 'median' ? 'median ' : 'average ')) + 'of ') + '“' + m.name + '”' + (isTop ? '.' : ' for each “' + g.name + '”.') }); }
       return done({ intent: 'agg', y: m.i, fn: isAgg ? fn : 'avg', conds: vcols.filter(function (v) { return v.col !== m.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.85, say: 'You want the ' + (fn === 'sum' ? 'total' : (fn === 'median' ? 'median' : 'average')) + ' of “' + m.name + '”' + (vcols.length ? ' for the rows where ' + vcols.map(function (v) { return '“' + headers[v.col] + '” = “' + v.value + '”'; }).join(' and ') : '') + '.' });
     }
     // "how much money did the Jaipur store make", "what did Pali spend on rice", "Jaipur sales": a number is named, values of the file are named and there is no “by”: that number, for those rows

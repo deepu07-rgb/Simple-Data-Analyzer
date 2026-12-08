@@ -1115,9 +1115,23 @@ class Engine:
             elif op == "word":                                              # the text contains this whole word
                 extra.append(f"list_contains({self.WORDS_SQL.format(c=_col(i))}, lower(?))")
                 params = list(params) + [str(c.get("value")).strip()]
-            else:
+            elif op == "in":                                                # any of several values (“L5 or L6”), capitals and spaces ignored
+                vals = [str(x).strip().lower() for x in (c.get("values") or [])][:500]
+                extra.append(f"lower(trim({_col(i)})) IN ({','.join('?' * len(vals))})" if vals else "FALSE")
+                params = list(params) + vals
+            elif op == "eqcol":                                             # two number columns hold the same value in the row
+                extra.append(f"{_num(i)} = {_num(self._check_col(d, c.get('col2')))}")
+            elif op in ("gt", "gte", "lt", "lte"):
+                extra.append(f"{_num(i)} {({'gt': '>', 'gte': '>=', 'lt': '<', 'lte': '<='})[op]} ?")
+                params = list(params) + [float(c.get("value"))]
+            elif op == "between":
+                extra.append(f"{_num(i)} BETWEEN ? AND ?")
+                params = list(params) + [float(c.get("value")), float(c.get("value2"))]
+            elif op in (None, "", "eq", "ieq"):
                 extra.append(f"trim({_col(i)}) = ?")
                 params = list(params) + [str(c.get("value")).strip()]
+            else:
+                raise EngineError(f"Unknown condition: {op}")
         w = where + ((" AND " if where else " WHERE ") + " AND ".join(extra) if extra else "")
         cur = self.db.cursor()
         if fn == "count" or y in (None, -1):

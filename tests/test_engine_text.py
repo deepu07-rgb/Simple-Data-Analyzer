@@ -95,3 +95,19 @@ def test_text_length_and_word_count_columns(eng):
     assert (df.Text_characters.astype(int) == src.Text.str.strip().str.len()).all()
     assert (df.Text_words.astype(int) == src.Text.str.split().str.len()).all()
     assert (df.Text.values == src.Text.values).all() and info["rows"] == len(rows)
+
+
+def test_scalar_list_compare_and_unknown_conditions(eng):
+    """“L5 or L6”, “at least 40”, between, and a column equal to another column count exactly as pandas does; an unknown test is an error, never a silent empty answer."""
+    r = random.Random(11)
+    rows = [[r.choice(["L5", " l6", "L7", "L10"]), str(r.randint(10, 90)), str(r.randint(10, 90))] for _ in range(2000)]
+    i = eng.load_rows(["Level", "A", "B"], rows, "t")["id"]
+    df = pd.DataFrame(rows, columns=["lv", "a", "b"]); df["a"] = df.a.astype(int); df["b"] = df.b.astype(int); df["k"] = df.lv.str.strip().str.lower()
+    n = lambda conds: eng.scalar(i, None, "count", conds)["n"]
+    assert n([{"col": 0, "op": "in", "values": ["L5", "l6"]}]) == df.k.isin(["l5", "l6"]).sum()
+    assert n([{"col": 1, "op": "gte", "value": "40"}]) == (df.a >= 40).sum() and n([{"col": 1, "op": "gt", "value": "40"}]) == (df.a > 40).sum()
+    assert n([{"col": 1, "op": "lte", "value": "40"}]) == (df.a <= 40).sum() and n([{"col": 1, "op": "lt", "value": "40"}]) == (df.a < 40).sum()
+    assert n([{"col": 1, "op": "between", "value": "30", "value2": "50"}]) == ((df.a >= 30) & (df.a <= 50)).sum()
+    assert n([{"col": 1, "op": "eqcol", "col2": 2}]) == (df.a == df.b).sum()
+    with pytest.raises(eng_mod.EngineError):
+        n([{"col": 0, "op": "no_such_test", "value": "x"}])

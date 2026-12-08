@@ -39,7 +39,18 @@ const Q = [
   ['how many employees joined after 2015', { ints: [rows.filter(r => yr(r) > 2015).length] }],
   ['how many employees joined before 2005', { ints: [rows.filter(r => yr(r) < 2005).length] }],
   ['average basic pay by district', { nums: DIST.map(d => avg(byD[d])) }],
-  ['compare male and female average basic pay', { nums: [avg(M.map(pay)), avg(F.map(pay))] }]
+  ['compare male and female average basic pay', { nums: [avg(M.map(pay)), avg(F.map(pay))] }],
+  // inclusive limits, "A or B" lists, "neither … nor", year ranges, and filters on range / extreme questions
+  ['how many employees have basic pay at least 60000', { ints: [P.filter(x => x >= 60000).length] }],
+  ['how many employees have basic pay up to 30000', { ints: [P.filter(x => x <= 30000).length] }],
+  ['how many employees are in Pay Level L5 or L6', { ints: [rows.filter(r => r[4] === 'L5' || r[4] === 'L6').length] }],
+  ['how many employees are in Jaipur and Kota', { ints: [rows.filter(r => r[5] === 'Jaipur' || r[5] === 'Kota').length] }],
+  ['how many employees are neither in Jaipur nor Kota', { ints: [rows.filter(r => r[5] !== 'Jaipur' && r[5] !== 'Kota').length] }],
+  ['how many employees joined in 2010 or later', { ints: [rows.filter(r => yr(r) >= 2010).length] }],
+  ['how many employees joined between 2008 and 2012', { ints: [rows.filter(r => yr(r) >= 2008 && yr(r) <= 2012).length] }],
+  ['what is the pay range of constables', { ints: [Math.min(...rows.filter(r => r[3] === 'Constable').map(pay)), Math.max(...rows.filter(r => r[3] === 'Constable').map(pay))] }],
+  ['highest basic pay in Kota', { ints: [Math.max(...byD.Kota)] }],
+  ['how many columns are there', { ints: [H.length] }]
 ];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stl-lask-')), FILE = path.join(dir, 'staff.csv'); fs.writeFileSync(FILE, '﻿' + H.join(',') + '\n' + rows.map(r => r.join(',')).join('\n'));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : '  -> ' + String(x).slice(0, 500))); if (!c) fails++; };

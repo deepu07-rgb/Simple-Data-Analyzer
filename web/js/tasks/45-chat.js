@@ -92,6 +92,8 @@
     var said = String(q || '').trim(), raw = C.stripChart(said), roman = /[a-z]/i.test(raw), hasDeva = /[ऀ-ॿ]/.test(raw);
     var nq = raw, read = null;
     if (roman && (HI.isHinglish(raw) || ctx.dict.size)) { var h = HI.hinglish(raw, ctx.H, ctx.cat); if (h.changed) { nq = h.q; read = h; } }
+    // “employees other than Jaipur”: a row noun with an exclusion and no question word is a count
+    if (/^\s*(?:the\s+)?(?:employees?|staff|people|persons?|workers?)\b/i.test(nq) && /\b(?:other\s+than|except|excluding|apart\s+from|besides|not\s+in|not\s+from|without)\b/i.test(nq) && !/\b(how\s+many|number\s+of|count|total|average|median|list|show|name|names)\b/i.test(nq)) nq = 'how many ' + nq;
     if (/\b(total|average|median)\b/.test(nq)) nq = nq.replace(/\bhow many\b/g, ' ').replace(/\s+/g, ' ').trim();
     var res = A.parse(nq, ctx.H, ctx.R, ctx.cat);
     if (nq !== raw && (!res.intent || res.intent === 'none' || res.conf < 0.6)) { var r0 = A.parse(raw, ctx.H, ctx.R, ctx.cat); if (r0.conf > res.conf) { res = r0; nq = raw; read = null; } }
@@ -102,7 +104,7 @@
       if (onlyType && noCols && shortQ && ['count_by', 'agg_by', 'top', 'trend', 'cross'].indexOf(C.last.res.intent) >= 0) return { res: C.last.res, nq: C.last.nq, read: read, follow: true, type: onlyType, base: C.last };
       var adds = (res.vals && res.vals.length) || (res.cols && res.cols.length);
       if (onlyType && noCols && shortQ) return { res: { intent: 'none', conf: 0, say: T('That answer is not a chart. Ask for a figure by group, for example “… by …”, and then ask for a pie or a table.', 'वह उत्तर चार्ट नहीं है। किसी समूह के अनुसार आँकड़ा पूछें, जैसे “… के अनुसार …”, फिर पाई या तालिका माँगें।') }, nq: raw, read: read, follow: false, type: null };
-      var ownQ = res.intent === 'count' && res.conf >= 0.8 && !FOLLOW.test(raw);              // "जोधपुर में स्वीकृत आवेदन" is a question of its own
+      var ownQ = (res.intent === 'count' && res.conf >= 0.8 && !FOLLOW.test(raw)) || (/^\s*(?:the\s+)?(?:employees?|staff|people|persons?|workers?|karmachari\w*|कर्मचारी)\b/i.test(raw) && !FOLLOW.test(raw));              // "जोधपुर में स्वीकृत आवेदन" is a question of its own
       if ((FOLLOW.test(raw) && adds) || (!ownQ && shortQ && res.vals && res.vals.length && (res.intent === 'none' || res.conf < 0.6 || noCols))) {
         // the new question names another value of a column the old one had (Jaipur → Kota): the old value is dropped, not kept beside the new one
         var oldQ = C.last.nq; (res.vals || []).forEach(function (nv) { ((C.last.res && C.last.res.vals) || []).forEach(function (ov) { if (ov.col === nv.col && String(ov.value).toLowerCase() !== String(nv.value).toLowerCase()) oldQ = oldQ.replace(new RegExp('(^|[^\\w])' + String(ov.value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])', 'ig'), '$1 '); }); });

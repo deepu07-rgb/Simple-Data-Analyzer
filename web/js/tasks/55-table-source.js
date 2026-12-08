@@ -29,7 +29,7 @@
   }
   function meets(rd, c) {
     if (c.op === 'between') { var bx = CH.num(rd[c.col]); return bx !== null && bx >= c.value && bx <= c.value2; }
-    if (c.op === 'gt' || c.op === 'lt') { var x = CH.num(rd[c.col]); return x !== null && (c.op === 'gt' ? x > c.value : x < c.value); }
+    if (c.op === 'gt' || c.op === 'lt' || c.op === 'gte' || c.op === 'lte') { var x = CH.num(rd[c.col]); return x !== null && (c.op === 'gt' ? x > c.value : c.op === 'lt' ? x < c.value : c.op === 'gte' ? x >= c.value : x <= c.value); }
     return text(rd[c.col]).toLowerCase() === text(c.value).toLowerCase();
   }
   function keep(rows, conds) { return conds && conds.length ? rows.filter(function (rd) { return conds.every(function (c) { return meets(rd, c); }); }) : rows; }

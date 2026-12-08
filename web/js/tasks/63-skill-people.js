@@ -155,8 +155,9 @@
 
     // joined after / before / in / between a year
     if (dcol >= 0 && yearM && (many || people || /\bjoined\b/.test(t)) && /\b(?:after|before|since|till|until|between|from|in|during|joined)\b/.test(t) && !/\b(?:average|total|sum)\b/.test(t)) {
-      var ys = raw.match(/\b(?:19|20)\d{2}\b/g).map(Number), mode = /\bbetween\b/.test(t) && ys.length >= 2 ? 'between' : /\bafter\b|\bsince\b/.test(t) ? 'after' : /\bbefore\b|\btill\b|\buntil\b/.test(t) ? 'before' : 'in';
-      return { kind: 'year', mode: mode, y1: Math.min.apply(null, ys), y2: Math.max.apply(null, ys), dcol: dcol, vals: vals, sinceIncl: /\bsince\b|\bfrom\b/.test(t) };
+      var ys = raw.match(/\b(?:19|20)\d{2}\b/g).map(Number), orLater = /\bor\s+(?:later|after|above|onwards?|newer)\b/.test(t), orEarlier = /\bor\s+(?:earlier|before|prior|older|below)\b/.test(t),
+        mode = /\bbetween\b/.test(t) && ys.length >= 2 ? 'between' : orLater || /\bafter\b|\bsince\b/.test(t) ? 'after' : orEarlier || /\bbefore\b|\btill\b|\buntil\b/.test(t) ? 'before' : 'in';
+      return { kind: 'year', mode: mode, y1: Math.min.apply(null, ys), y2: Math.max.apply(null, ys), dcol: dcol, vals: vals, sinceIncl: orLater || /\bsince\b|\bfrom\b/.test(t), beforeIncl: orEarlier };
     }
 
     // just “how many employees”, however it is worded
@@ -165,7 +166,7 @@
     if ((saidSalary || earn) && /\b(?:female|male)\b/.test(t) && /\b(?:less|lower|kam|zyada|more|higher|jyada|paid|milta|milte|milti|earn|earns|equal|barabar|fair|unfair|gap|difference|farak|discrimination)\b/.test(t) && !/\b(?:average|total|sum|howmany|each|every)\b/.test(t) && findKind(ctx, 'gender') >= 0 && !N) return { kind: 'gap' };
     // “kitne karmachari 40000 se kam kama rahe hain”: a number said against pay, no column named
     var otherNum = ctx.H.some(function (h, i) { return i !== sal && numCol(ctx, i) && h.length >= 3 && new RegExp('(^|[^a-z0-9])' + String(h).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])').test(raw.toLowerCase()); });
-    var lowS = raw.toLowerCase(), payWord = /\b(?:basic|pay|salar\w*|salry|vetan|tankh\w*|wage\w*|income)\b|वेतन|मूल/i.test(raw), cm = sal >= 0 && people && !otherNum && (earn || who || !payWord) && !(grp >= 0 && !saidSalary && !earn) && ((!saidSalary && (many || who || earn)) || (saidSalary && who && !many)) ? (/(?:^|\s)(\d[\d,]*)\s+(?:se\s+)?(?:(kam|neeche|niche|less|lower|below|under)|(zyada|jyada|upar|uper|above|over|more|higher|adhik))\b/i.exec(lowS) || /\b(?:(below|under|less\s+than|lower\s+than)|(above|over|more\s+than|higher\s+than|at\s+least))\s+(\d[\d,]*)/i.exec(lowS)) : null;
+    var lowS = raw.toLowerCase(), payWord = /\b(?:basic|pay|salar\w*|salry|vetan|tankh\w*|wage\w*|income)\b|वेतन|मूल/i.test(raw), cm = sal >= 0 && people && !otherNum && !/\b(?:at\s+least|at\s+most|up\s*to|no\s+(?:more|less)\s+than|not\s+(?:more|less)\s+than|exactly)\b/i.test(raw) && (earn || who || !payWord) && !(grp >= 0 && !saidSalary && !earn) && ((!saidSalary && (many || who || earn)) || (saidSalary && who && !many)) ? (/(?:^|\s)(\d[\d,]*)\s+(?:se\s+)?(?:(kam|neeche|niche|less|lower|below|under)|(zyada|jyada|upar|uper|above|over|more|higher|adhik))\b/i.exec(lowS) || /\b(?:(below|under|less\s+than|lower\s+than)|(above|over|more\s+than|higher\s+than|at\s+least))\s+(\d[\d,]*)/i.exec(lowS)) : null;
     if (cm && +/(\d[\d,]*)/.exec(cm[0])[1].replace(/,/g, '') >= 1000) { var nums = /(\d[\d,]*)/.exec(cm[0])[1].replace(/,/g, ''); return { kind: 'cmp', sal: sal, op: /\b(?:kam|neeche|niche|less|lower|below|under)\b/i.test(cm[0]) ? 'lt' : 'gt', value: +nums, vals: vals }; }
     // sort in Hinglish: “naam ke hisab se A se Z sort karo”
     var sm = /^(.+?)\s+(?:ke\s+)?(?:hisab|hisaab|anusar|wise)\s+(?:se\s+)?(.*?)\bsort\b|^sort\b.*?\b(?:by|ke\s+hisab\s+se)\s+(.+)$/i.exec(raw);
@@ -199,7 +200,7 @@
 
     // several values of one column: “SI aur ASI kitne hain”
     var vk = Object.keys(vals), multi = vk.filter(function (k) { return vals[k].length >= 2; });
-    if (many && multi.length === 1 && vk.length === 1 && !/\b(?:average|total|sum|salary)\b/.test(t)) return { kind: 'multi', col: +multi[0], values: vals[multi[0]] };
+    if (many && multi.length === 1 && vk.length === 1 && !/\b(?:average|total|sum|salary|neither|nor|except|excluding|without|other\s+than|not)\b/.test(t)) return { kind: 'multi', col: +multi[0], values: vals[multi[0]] };
 
     return null;
   }
@@ -242,8 +243,8 @@
       return Promise.resolve();
     }
     if (r.kind === 'year') {
-      var keep = rowsWhere(ctx, r.vals), conf = Object.keys(r.vals).map(function (k) { return '“' + H[+k] + '” = ' + r.vals[k].join('/'); }), hit = keep.filter(function (i) { var d = pdate(ctx.R[i][r.dcol]); if (!d) return false; var y = d.getFullYear(); return r.mode === 'after' ? (r.sinceIncl ? y >= r.y1 : y > r.y1) : r.mode === 'before' ? y < r.y1 : r.mode === 'between' ? (y >= r.y1 && y <= r.y2) : y === r.y1; });
-      var said = r.mode === 'after' ? T((r.sinceIncl ? 'in ' + r.y1 + ' or later' : 'after ' + r.y1), (r.sinceIncl ? r.y1 + ' या उसके बाद' : r.y1 + ' के बाद')) : r.mode === 'before' ? T('before ' + r.y1, r.y1 + ' से पहले') : r.mode === 'between' ? T('between ' + r.y1 + ' and ' + r.y2, r.y1 + ' से ' + r.y2 + ' के बीच') : T('in ' + r.y1, r.y1 + ' में');
+      var keep = rowsWhere(ctx, r.vals), conf = Object.keys(r.vals).map(function (k) { return '“' + H[+k] + '” = ' + r.vals[k].join('/'); }), hit = keep.filter(function (i) { var d = pdate(ctx.R[i][r.dcol]); if (!d) return false; var y = d.getFullYear(); return r.mode === 'after' ? (r.sinceIncl ? y >= r.y1 : y > r.y1) : r.mode === 'before' ? (r.beforeIncl ? y <= r.y1 : y < r.y1) : r.mode === 'between' ? (y >= r.y1 && y <= r.y2) : y === r.y1; });
+      var said = r.mode === 'after' ? T((r.sinceIncl ? 'in ' + r.y1 + ' or later' : 'after ' + r.y1), (r.sinceIncl ? r.y1 + ' या उसके बाद' : r.y1 + ' के बाद')) : r.mode === 'before' ? (r.beforeIncl ? T('in ' + r.y1 + ' or earlier', r.y1 + ' या उससे पहले') : T('before ' + r.y1, r.y1 + ' से पहले')) : r.mode === 'between' ? T('between ' + r.y1 + ' and ' + r.y2, r.y1 + ' से ' + r.y2 + ' के बीच') : T('in ' + r.y1, r.y1 + ' में');
       var cs2 = showCols(ctx, [r.dcol]);
       S.card(title, S.say(T('I understood: ', 'मैंने समझा: ') + T('count the rows where “' + H[r.dcol] + '” is ' + said + (conf.length ? ' and ' + conf.join(' and ') : '') + '.', '“' + H[r.dcol] + '” ' + said + (conf.length ? ' और ' + conf.join(' और ') : '') + ' वाली पंक्तियाँ गिनें।')) + '<div class="ch-big">' + S.plain(hit.length) + '<span class="ch-say"> ' + esc(T('of ' + S.plain(keep.length) + ' (' + pct(hit.length, keep.length) + ')', S.plain(keep.length) + ' में से (' + pct(hit.length, keep.length) + ')')) + '</span></div>' + (hit.length ? table(ctx, hit, cs2, 15) : '') + used(ctx, '“' + H[r.dcol] + '”'));
       return Promise.resolve();
