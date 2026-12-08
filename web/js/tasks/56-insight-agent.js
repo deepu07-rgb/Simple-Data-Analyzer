@@ -30,10 +30,11 @@
   var TRENDW = /\b(trend\w*|direction|month\s*by\s*month|over\s+time|monthly|steadily|consistently)\b|रुझान|महीने\s*दर|ट्रेंड/i, ANYW = /\b(any|which|is\s+there|are\s+there|koi|kaun|kaunsa|kaunse|kis|kisi)\b|कोई|कौन|किस|कौनसा|कौन-सा/i;
   var HIW = /\b(most|highest|max(?:imum)?|best|top|biggest|largest|greatest|peak|zyada|jyada|adhik|sabse\s+(?:zyada|jyada|adhik|bada|achha|accha|achchha|acha)|better|strongest)\b|शीर्ष|टॉप|सबसे\s*(?:ज़्यादा|ज्यादा|अधिक|बड़ा|अच्छा)|अधिकतम|सर्वाधिक/i, LOW = /\b(least|lowest|min(?:imum)?|worst|bottom|smallest|fewest|weakest|kam|sabse\s+(?:kam|chhota|chota))\b|सबसे\s*(?:कम|छोटा|खराब)|न्यूनतम|सबसे\s+कम/i;
   var COUNTW = /\b(how\s+many|number\s+of|count|kitne|kitni|kitna)\b|कितने|कितनी|गिनती|संख्या/i;
-  var CMP = [[/\b(?:more\s+than|greater\s+than|higher\s+than|above|over|exceed(?:s|ing)?|beyond|bigger\s+than|longer\s+than|at\s+least)\b|से\s*(?:ज़्यादा|ज्यादा|अधिक|ऊपर)/i, '>'], [/\b(?:less\s+than|lower\s+than|below|under|smaller\s+than|shorter\s+than|at\s+most|within)\b|से\s*(?:कम|नीचे)/i, '<']];
+  var CMP = [[/\b(?:more\s+than|greater\s+than|higher\s+than|above|over|exceed(?:s|ing)?|beyond|bigger\s+than|longer\s+than|at\s+least)\b|से\s*(?:ज़्यादा|ज्यादा|अधिक|ऊपर)/i, '>'], [/\b(?:less\s+than|fewer\s+than|lower\s+than|below|under|smaller\s+than|shorter\s+than|at\s+most|within)\b|से\s*(?:कम|नीचे)/i, '<']];
   var ARRANGE = /\b(?:one\s+row\s+per|single\s+header|merge\s+(?:the\s+)?headers?|fix\s+(?:the\s+)?(?:headers?|heading|layout|format)|data\s+arrang\w*|excel\s+(?:skill|arrang\w*)|(?:make|set)\s+(?:this|the|my)\s+(?:file|data|sheet|excel)\s+(?:ready|proper|usable|clean|tidy|right))\b|\b(?:arrange|re-?arrange|organi[sz]e|restructure|reshape|re-?format)\s+(?:this|the|my|whole|entire)?\s*(?:whole\s+|entire\s+)?(?:file|data|sheet|excel|table|records?)\b(?!.*\b(?:by|according|ascending|descending|alphabet\w*|order)\b)|(?:फ़?ाइल|डेटा|शीट)\s*(?:को\s*)?(?:व्यवस्थित|सजाओ)|व्यवस्थित\s*करो/i;
   var ONTOP = /\b(?:on|at|to|in)\s+(?:the\s+)?top\b|\btop\s+of\s+(?:the\s+)?(?:list|sheet|file|table|excel)\b|\b(?:sabse\s+)?(?:upar|uper|oopar|pehle|shuru)\b|ऊपर|सबसे\s+पहले|शुरू\s+में|\bfirst\b/i;
   var ORDERW = /\b(?:alphabet\w*|a\s*(?:to|-|→)\s*z|sort\w*|arrange\w*|rearrange\w*|re-?order\w*|order)\b|वर्णानुक्रम|क्रम/i;
+  var PEOPLEW = /\b(employees?|staff|people|persons?|workers?|logo|karmachari\w*|karamchari\w*|headcount|strength|manpower)\b|कर्मचारी|लोग/i;
   var ROWW = /\b(transactions?|rows?|records?|entries|entry|orders?|sales\s+entries|lenden|lines?|cases?|deals?|bills?|invoices?|visits?|trips?|people|persons?)\b|लेनदेन|पंक्ति|रिकॉर्ड|प्रविष्टि|बिल/i;
 
   // ---------------------------------------------------------------- small helpers
@@ -75,8 +76,35 @@
     // BRIEF
     if (BRIEF.test(both) && !named.length && !hasBy) return { kind: 'brief' };
 
+    // RANGE: “what is the pay range”, “range of basic pay”, “minimum and maximum basic pay”: lowest, highest, middle and average of one number
+    if (/\b(range|spread|min(?:imum)?\s+(?:and|&|to)\s+max(?:imum)?|lowest\s+(?:and|to)\s+highest|smallest\s+(?:and|to)\s+(?:largest|biggest))\b|न्यूनतम\s+और\s+अधिकतम/i.test(raw) && !hasBy && !/\bage\s+range|\bbands?\b|\bbuckets?\b/i.test(raw)) {
+      var rm = named.filter(function (c) { return c.measure; })[0] || (K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null); if (rm) return { kind: 'range', col: rm.i, text: raw };
+    }
+    // SAME VALUE AS ONE ROW: “how many employees have the same basic pay as employee RJ0000500”
+    var UNITF = function (t) { return t.replace(/(\d),(\d{3})/g, '$1$2').replace(/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|लाख|crores?|करोड़|cr|thousand|hazaar|hazar|हज़ार|हजार|k)\b/gi, function (m0, n, u) { u = u.toLowerCase(); return String(Math.round(parseFloat(n) * (/^(lakh|lac|लाख)/.test(u) ? 1e5 : /^(crore|करोड़|cr)/.test(u) ? 1e7 : 1e3) * 1000) / 1000); }); };
+    if (/\b(same|equal|identical|matching)\b[^.?]*\b(as|to|with|like)\b|\bbarabar\b|बराबर|समान/i.test(raw) && !hasBy) {
+      var sid = idTokens(raw).filter(function (t) { return /[A-Za-z]/.test(t) && /\d/.test(t) && t.length >= 6; })[0], smc = named.filter(function (c) { return !IDHEAD.test(String(c.name)); })[0];
+      if (sid && smc) return { kind: 'samevalue', token: sid, col: smc.i, text: raw };
+    }
+    // WHO HAS THE HIGHEST / LOWEST (a big file: the people skill reads only the rows in the editor): the value, then the people who hold it
+    if (ctx.big && /\b(who|which\s+(?:employee|person|worker|staff)|kaun|kiska|kiski)\b|कौन|किसका|किसकी/i.test(raw) && (HIW.test(both) || LOW.test(both)) && HIW.test(both) !== LOW.test(both) && !hasBy && !/\b(top|bottom)\s+\d|\b(first|last)\s+\d/i.test(both)) {
+      var xm = named.filter(function (c) { return c.measure; })[0]; if (xm) return { kind: 'extreme', col: xm.i, fn: HIW.test(both) ? 'max' : 'min', text: raw };
+    }
+    // HAVING: “which designation has more than 20000 employees”, “how many districts have above 5000 staff”, “districts with average basic pay below 30000”
+    var hgrp = grp.length ? grp : named.filter(function (c) { return c.cat && !c.measure && !c.date && c.vals && c.vals.length >= 2 && c.vals.length <= 60; });
+    if (hgrp.length && !hasBy && /\b(which|what|list|show|name|kaun|kaunse|kon|how\s+many|kitne|kitni)\b|कौन|कितने|कितनी|^\s*(?:the\s+)?\w+\s+(?:with|having|where|whose)\b/i.test(both)) {
+      var hop = null; CMP.forEach(function (c) { if (!hop && (c[0].test(raw) || c[0].test(text))) hop = c[1]; });
+      var hnm = /(?:^|[^\w.])(\d[\d,]*(?:\.\d+)?)(?=\s*(?:$|[\s?.!,]))/.exec(UNITF(text)), hmeas = named.filter(function (c) { return c.measure && c.i !== hgrp[0].i; })[0], hfn = /\b(average|avg|mean)\b|औसत/i.test(both) ? 'avg' : /\b(total|sum)\b|कुल/i.test(both) ? 'sum' : null;
+      var hrows = ROWW.test(both) || PEOPLEW.test(both) || /\b(?:number|count|no\.?)\s+of\b/i.test(both);
+      if (hop && hnm && ((hrows && !hmeas) || (hmeas && hfn))) {      // a number column named without “average / total” is a test on that number (female employees with basic pay above 40000), not on a group
+
+        var hvs = []; try { ((A.parse(raw, ctx.H, ctx.R, ctx.cat) || {}).vals || []).forEach(function (v) { if (v.col !== hgrp[0].i && !hvs.some(function (x) { return x.col === v.col; })) hvs.push({ col: v.col, op: 'ieq', value: v.value }); }); } catch (e) { /* no value filters */ }
+        return { kind: 'having', g: hgrp[0].i, y: hmeas && hfn && !(hrows && !hmeas) ? hmeas.i : -1, fn: hmeas && hfn ? hfn : 'count', op: hop, value: parseFloat(hnm[1].replace(/,/g, '')), howmany: /\b(how\s+many|kitne|kitni)\b|कितने|कितनी/i.test(both), conds: hvs, text: raw };
+      }
+    }
+
     // COUNT … where a number passes a test
-    var PEOPLEW = /\b(employees?|staff|people|persons?|workers?|logo|karmachari\w*|karamchari\w*)\b|कर्मचारी|लोग/i, soleNum = K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null;      // one number column: “employees earn less than 20000” can only mean that one
+    var soleNum = K.measures(ctx).length === 1 ? K.measures(ctx)[0] : null;      // one number column: “employees earn less than 20000” can only mean that one
     if (COUNTW.test(both) && (ROWW.test(both) || named.length || (soleNum && PEOPLEW.test(both))) && !hasBy) {
       var op = null; CMP.forEach(function (c) { if (!op && (c[0].test(raw) || c[0].test(text))) op = c[1]; });
       // “1 lakh”, “2.5 crore”, “50 thousand”, “50k”, “1 लाख”: the number is written with its unit
@@ -597,6 +625,53 @@
     });
   }
 
+  function answerRange(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H;
+    return Promise.all([S.total(r.col, 'min', []), S.total(r.col, 'max', []), S.total(r.col, 'median', []), S.total(r.col, 'avg', [])]).then(function (x) {
+      if (x[0].v === null || x[0].v === undefined) return say('<b>' + esc(T('“' + H[r.col] + '” has no numbers.', '“' + H[r.col] + '” में कोई संख्या नहीं।')) + '</b>');
+      return head(T('Range of “' + H[r.col] + '”', '“' + H[r.col] + '” का दायरा')) + '<div class="ch-big">' + esc(fmt(x[0].v)) + ' – ' + esc(fmt(x[1].v)) + '</div>' +
+        table([T('Measure', 'माप'), T('Value', 'मान')], [[T('Lowest', 'सबसे कम'), fmt(x[0].v)], [T('Middle (median)', 'बीच का (माध्यिका)'), fmt(x[2].v)], [T('Average', 'औसत'), fmt(x[3].v)], [T('Highest', 'सबसे ज़्यादा'), fmt(x[1].v)]], ['left', 'right']) +
+        used(ctx, x[0].nv !== undefined ? x[0].nv : (ctx.big && root.BIG ? root.BIG.total : ctx.R.length), [r.col]);
+    });
+  }
+  function answerSame(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H, cols = idCols(ctx);
+    return S.find(r.token, cols.length ? cols : null).then(function (hits) {
+      if (!hits.length) return say('<b>' + esc(T('No row has “' + r.token + '” in it.', '“' + r.token + '” किसी पंक्ति में नहीं मिला।')) + '</b>');
+      var row = hits[0].row, v = String(row[r.col] == null ? '' : row[r.col]).trim();
+      if (v === '') return say('<b>' + esc(T('“' + H[r.col] + '” is empty for ' + r.token + ', so there is nothing to match.', '“' + H[r.col] + '” ' + r.token + ' के लिए खाली है, इसलिए मिलान नहीं हो सकता।')) + '</b>');
+      return S.count([{ col: r.col, op: 'ieq', value: v }]).then(function (n) {
+        return head(T('Rows where “' + H[r.col] + '” is the same as for ' + r.token, 'वे पंक्तियाँ जहाँ “' + H[r.col] + '” वही है जो ' + r.token + ' का है')) + '<div class="ch-big">' + plain(n) + ' <small>' + esc(T('rows have “' + H[r.col] + '” = ' + v, 'पंक्तियों में “' + H[r.col] + '” = ' + v)) + '</small></div>' +
+          say(esc(T('That includes ' + r.token + ' itself, so ' + plain(Math.max(0, n - 1)) + ' others share it.', 'इसमें ' + r.token + ' खुद भी है, यानी ' + plain(Math.max(0, n - 1)) + ' और के पास यही मान है।'))) + used(ctx, n, [r.col]);
+      });
+    });
+  }
+  function answerExtreme(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H, hi = r.fn === 'max';
+    return S.total(r.col, r.fn, []).then(function (t) {
+      if (t.v === null || t.v === undefined) return say('<b>' + esc(T('“' + H[r.col] + '” has no numbers.', '“' + H[r.col] + '” में कोई संख्या नहीं।')) + '</b>');
+      return S.find(String(t.v), [r.col]).then(function (hits) {
+        var idc = idCols(ctx)[0], nmc = ctx.H.map(function (h, i) { return /\bname\b|नाम/i.test(String(h)) && !/pan|father|पिता|पति/i.test(String(h)) ? i : -1; }).filter(function (i) { return i >= 0; })[0];
+        var show = []; [idc, nmc, r.col].concat(groupCols(ctx).slice(0, 3).map(function (c) { return c.i; })).forEach(function (i) { if (i !== undefined && i >= 0 && show.indexOf(i) < 0) show.push(i); });
+        var html = head(T((hi ? 'Highest' : 'Lowest') + ' “' + H[r.col] + '”', (hi ? 'सबसे ज़्यादा' : 'सबसे कम') + ' “' + H[r.col] + '”')) + '<div class="ch-big">' + esc(fmt(t.v)) + '</div>';
+        if (hits.length) html += table(show.map(function (i) { return H[i]; }), hits.map(function (h) { return show.map(function (i) { return String(h.row[i] == null ? '' : h.row[i]); }); })) + (hits.length >= 5 ? say(esc(T('Up to 5 people are shown; more may hold the same value.', 'अधिकतम 5 लोग दिखाए गए हैं; और के पास भी यही मान हो सकता है।'))) : '');
+        else html += say(esc(T('I could not find who holds this value (it may be written with decimals).', 'यह मान किसके पास है यह नहीं मिला (शायद दशमलव में लिखा है)।')));
+        return html + used(ctx, ctx.big && root.BIG ? root.BIG.total : ctx.R.length, [r.col]);
+      });
+    });
+  }
+  function answerHaving(q, ctx, r) {
+    var S = STL.source(ctx), H = ctx.H, words = { '>': T('more than', 'से अधिक'), '<': T('fewer than', 'से कम') }[r.op];
+    return S.groups(r.g, r.y, r.fn, r.conds).then(function (list) {
+      var all = list.filter(function (x) { return x.v !== null && x.v !== undefined && !isNaN(x.v); }), hit = all.filter(function (x) { return r.op === '>' ? x.v > r.value : x.v < r.value; }).sort(function (a, b) { return r.op === '>' ? b.v - a.v : a.v - b.v; });
+      var what = r.fn === 'count' ? T('rows', 'पंक्तियाँ') : (r.fn === 'avg' ? T('average ', 'औसत ') : T('total ', 'कुल ')) + H[r.y];
+      var html = head(T('“' + H[r.g] + '” with ' + what + ' ' + words + ' ' + fmt(r.value), '“' + H[r.g] + '” जिनमें ' + what + ' ' + fmt(r.value) + ' ' + words)) + '<div class="ch-big">' + plain(hit.length) + ' <small>' + esc(T('of ' + plain(all.length) + ' ' + H[r.g] + ' values', plain(all.length) + ' में से')) + '</small></div>';
+      if (hit.length) html += table([H[r.g], what.charAt(0).toUpperCase() + what.slice(1)], hit.slice(0, 40).map(function (x) { return [x.k, { html: '<b>' + esc(fmt(x.v)) + '</b>' }]; }), ['left', 'right']);
+      else html += say(esc(T('No ' + H[r.g] + ' value passes this test.', 'कोई ' + H[r.g] + ' मान इस शर्त पर खरा नहीं उतरता।')));
+      return html + used(ctx, ctx.big && root.BIG ? root.BIG.total : ctx.R.length, [r.g].concat(r.y >= 0 ? [r.y] : []));
+    });
+  }
+
   // ---------------------------------------------------------------- the entry point used by the chat
   IA.compute = { why: whyFigures, direction: directionFigures, brief: briefFigures };
   IA.answer = function (q, ctx, r, title) {
@@ -608,6 +683,10 @@
     else if (r.kind === 'rank') work = answerRank(q, ctx, r);
     else if (r.kind === 'countwhere') work = answerCount(q, ctx, r);
     else if (r.kind === 'lookup') work = answerLookup(q, ctx, r);
+    else if (r.kind === 'samevalue') work = answerSame(q, ctx, r);
+    else if (r.kind === 'range') work = answerRange(q, ctx, r);
+    else if (r.kind === 'extreme') work = answerExtreme(q, ctx, r);
+    else if (r.kind === 'having') work = answerHaving(q, ctx, r);
     else if (r.kind === 'arrange') work = answerArrange(q, ctx, r);
     else if (r.kind === 'chartreq') { C.last = { q: r.title, nq: r.title, res: r.I }; return C.api.draw(ctx, r.I, { res: { say: r.say } }, r.title, r.type); }
     else if (r.kind === 'reorder') work = answerReorder(q, ctx, r);

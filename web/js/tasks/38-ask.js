@@ -21,7 +21,7 @@
   var SYN = [['amount', 'राशि', 'रकम', 'खर्च', 'खर्चा', 'पैसा', 'पैसे', 'money', 'spend', 'spent', 'spending', 'expense', 'expenditure', 'earn', 'earns', 'earning', 'earned', 'revenue', 'billing', 'bill', 'bills', 'rupees', 'rupee', 'rupaye', 'paisa', 'paise', 'kharch', 'kharcha', 'kharche'], ['gpa', 'grade', 'marks', 'अंक'], ['hour', 'hr', 'time', 'duration', 'usage', 'घंटे', 'घंटा'], ['burnout', 'burn', 'exhaustion', 'exhausted', 'tired', 'stress', 'थकान', 'बर्नआउट'], ['skill', 'ability', 'competence', 'कौशल'], ['paid', 'premium', 'subscription', 'pay', 'payment', 'भुगतान', 'bhugtan'],
     ['major', 'course', 'subject', 'stream', 'branch', 'विषय'], ['year', 'class', 'वर्ष'], ['salary', 'pay', 'income', 'wage', 'वेतन', 'तनख्वाह', 'तनख़्वाह', 'पगार', 'vetan', 'tankhwah', 'tankha', 'pagar'], ['age', 'old', 'older', 'oldest', 'आयु', 'उम्र', 'umar', 'umr'], ['price', 'cost', 'rate', 'कीमत', 'दर', 'bhav', 'भाव'], ['sale', 'revenue', 'turnover', 'बिक्री', 'bikri', 'sell', 'sells', 'sold', 'selling', 'earn', 'earned', 'earns', 'earning', 'earnings'], ['rating', 'review', 'stars', 'रेटिंग'], ['city', 'town', 'शहर'], ['gender', 'sex', 'लिंग'], ['loudness', 'loud', 'louder', 'loudest', 'volume'], ['duration', 'length', 'long', 'longer'], ['tempo', 'speed', 'bpm', 'faster', 'slower'], ['energy', 'energetic'], ['dance', 'danceability', 'danceable'],
     // office and mandi words: an English or Hinglish question finds a Hindi column and the other way round
-    ['designation', 'post', 'rank', 'padnam', 'पद', 'पदनाम', 'ओहदा'], ['gender', 'sex', 'ling', 'लिंग'], ['crop', 'fasal', 'फसल'], ['district', 'zila', 'jila', 'जिला'], ['month', 'mahina', 'mahine', 'maah', 'माह', 'महीना', 'मास'], ['profit', 'margin', 'gain', 'munafa', 'nafa', 'labh', 'laabh', 'लाभ', 'मुनाफा', 'मुनाफ़ा'],
+    ['designation', 'post', 'rank', 'padnam', 'पद', 'पदनाम', 'ओहदा'], ['gender', 'sex', 'ling', 'लिंग'], ['crop', 'fasal', 'फसल'], ['district', 'zila', 'jila', 'जिला', 'place', 'sthan'], ['month', 'mahina', 'mahine', 'maah', 'माह', 'महीना', 'मास'], ['profit', 'margin', 'gain', 'munafa', 'nafa', 'labh', 'laabh', 'लाभ', 'मुनाफा', 'मुनाफ़ा'],
     ['quantity', 'qty', 'matra', 'मात्रा'], ['day', 'din', 'दिन', 'delay', 'delays', 'deri', 'देरी', 'wait', 'waiting'], ['moisture', 'humidity', 'nami', 'नमी'], ['type', 'kind', 'prakar', 'प्रकार'], ['serial', 'krmank', 'क्रमांक']];
   var SYNOF = {}; SYN.forEach(function (g, i) { g.forEach(function (w) { (SYNOF[stem(w)] = SYNOF[stem(w)] || []).push(i); }); });
   A.sameWord = function (a, b) { a = stem(String(a || '').toLowerCase()); b = stem(String(b || '').toLowerCase()); return a === b || syn(a, b); };   // sales = बिक्री, crop = फसल
@@ -142,7 +142,7 @@
     by: /\b(by|per|for each|in each|across|wise)\b|-wise|(?<!परि)वार(?=\s|$|[?।])|के अनुसार|अनुसार|के हिसाब से|हर|प्रत्येक/i
   };
   // words that name the rows themselves: “how many patients” counts rows even when a column is called Patient_Type
-  var ROWNOUN = /^(headcount|strength|manpower|workforce|row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case|trip|ride|order|transaction|visit|ticket|booking|complaint|claim|incident)\w*$/;
+  var ROWNOUN = /^(headcount|strength|manpower|workforce|staff|personnel|row|record|entr|people|person|patient|applicant|application|beneficiar|farmer|citizen|household|famil|consumer|customer|client|member|student|employee|worker|user|case|trip|ride|order|transaction|visit|ticket|booking|complaint|claim|incident)\w*$/;
   var BAD = /^(high|yes|true|1|severe|bad|fail|failed|churn|churned|default|defaulted|positive|critical|poor|late|dropout|risk|y)$/i;
   function pickValue(col, hint) { if (hint) return hint; var v = (col.vals || []).filter(function (x) { return BAD.test(x); })[0]; return v || null; }
   function sayList(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
@@ -330,6 +330,11 @@
     }
     // ---- relationship between two numbers
     if (RX.corr.test(q) && nums.length >= 2) return done({ intent: 'corr', x: nums[0].i, y: nums[1].i, conf: 0.8, say: 'You want to see whether “' + nums[0].name + '” and “' + nums[1].name + '” go together.' });
+    // ---- "gender split", "split of designation", "breakdown of status": how many rows for each value of that one column
+    if (/\b(split|breakdown|break-down|composition|makeup|proportions?|mix)\b|\b(?:distribution)\s+of\b/i.test(q) && !meas.length && !RX.by.test(q) && !byCol) {
+      var sc1 = named.slice().sort(function (a, b) { return b.sc - a.sc || a.pos - b.pos; }).map(function (x) { return x.c; }).filter(function (c) { return c.cat || gcols.indexOf(c) >= 0; })[0];
+      if (sc1) return done({ intent: 'count_by', x: sc1.i, y: -1, fn: 'count', sort: 'desc', conds: vcols.filter(function (v) { return v.col !== sc1.i; }).map(function (v) { return { col: v.col, value: v.value }; }), conf: 0.8, say: 'You want the number of rows for each “' + sc1.name + '”.' });
+    }
     // ---- distribution
     if (RX.dist.test(q) && nums.length) return done({ intent: 'dist', x: nums[0].i, conf: 0.85, say: 'You want to see how “' + nums[0].name + '” is spread.' });
     // ---- how many different … (distinct values of a column)
