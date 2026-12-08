@@ -104,7 +104,7 @@ Function .onInit
   System::Call 'kernel32::CreateMutex(p 0, i 0, t "StelluraSetupMutex") p .r1 ?e'
   Pop $0
   ${If} $0 = 183
-    MessageBox MB_OK|MB_ICONEXCLAMATION "The ${APP} setup is already running.$\r$\nStellura का सेटअप पहले से चल रहा है।"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The ${APP} setup is already running.$\r$\nStellura का सेटअप पहले से चल रहा है।" /SD IDOK
     Abort
   ${EndIf}
 
@@ -274,7 +274,7 @@ SectionEnd
 
 ; --------------------------------------------------------------------------------------------------------------------
 Function un.onInit
-  MessageBox MB_YESNO|MB_ICONQUESTION "Remove ${APP} from this computer?$\r$\n(Your own Excel/CSV files are not touched.)$\r$\n$\r$\nक्या Stellura को हटाएँ? आपकी अपनी फ़ाइलें नहीं हटेंगी।" IDYES +2
+  MessageBox MB_YESNO|MB_ICONQUESTION "Remove ${APP} from this computer?$\r$\n(Your own Excel/CSV files are not touched.)$\r$\n$\r$\nक्या Stellura को हटाएँ? आपकी अपनी फ़ाइलें नहीं हटेंगी।" /SD IDYES IDYES +2
   Abort
 FunctionEnd
 

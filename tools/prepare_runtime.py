@@ -12,9 +12,12 @@ embeddable Python's python311._pth so Python looks there and in the Stellura fol
 Run it BEFORE building the installer (installer/Stellura.nsi stops with a message if the packages are missing).
 The result is about 300 MB and is not committed to git (see .gitignore)."""
 import argparse
+import io
 import re
 import subprocess
 import sys
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +29,9 @@ REQUIRED = {
     "python-docx": "docx", "python-pptx": "pptx", "Pillow": "PIL",
 }
 PTH_LINES = ["Lib\\site-packages", "..\\.."]        # relative to the ._pth file: the packages, and the Stellura folder (app.py's own modules)
+# The embeddable Python keeps its standard-library extensions as .pyd files next to python.exe. They are easy to lose (the usual
+# "*.py[cod]" git rule ignores every .pyd), and without them Flask cannot even start ("No module named 'select'"). These must exist:
+STDLIB_PYD = ["select.pyd", "_socket.pyd", "_ctypes.pyd", "_ssl.pyd", "_hashlib.pyd", "_sqlite3.pyd", "unicodedata.pyd"]
 COMPILED = ["numpy", "pandas", "pyarrow", "duckdb", "PIL"]   # these must contain Windows .pyd files
 
 
@@ -54,6 +60,41 @@ def patch_pth(text):
     return nl.join(lines) + nl
 
 
+def embed_version(pydir):
+    """The exact Python version of the bundled python*.dll (for example 3.11.9), read from the file; None if it cannot be read."""
+    for dll in sorted(Path(pydir).glob("python3*.dll")):
+        if dll.name.lower() == "python3.dll":
+            continue
+        m = re.search(rb"(3\.\d+\.\d+) \(tags", dll.read_bytes()) or re.search(rb"\x00(3\.\d+\.\d+)\x00", dll.read_bytes())
+        if m:
+            return m.group(1).decode()
+    return None
+
+
+def restore_stdlib(pydir, fetch=None):
+    """Put back any file of the official embeddable Python that is missing (the .pyd extensions, DLLs) from python.org's zip for
+    the same version. Existing files (and the patched ._pth) are never replaced. Returns the names that were added."""
+    pydir = Path(pydir)
+    if not (pydir / "python.exe").exists() or all((pydir / n).exists() for n in STDLIB_PYD):
+        return []
+    pth = find_pth(pydir)
+    ver = embed_version(pydir) or ((python_version(pth) + ".9") if pth and python_version(pth) == "3.11" else None)
+    if not ver:
+        sys.exit("Cannot tell which Python version is in " + str(pydir))
+    url = f"https://www.python.org/ftp/python/{ver}/python-{ver}-embed-amd64.zip"
+    print("Standard-library files are missing; fetching", url)
+    data = fetch(url) if fetch else urllib.request.urlopen(url, timeout=120).read()
+    added = []
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            name = info.filename
+            if info.is_dir() or "/" in name or name.lower().endswith(("._pth", ".zip")) or (pydir / name).exists():
+                continue
+            (pydir / name).write_bytes(z.read(info)); added.append(name)
+    print("Restored", len(added), "files:", ", ".join(sorted(added)[:12]), "..." if len(added) > 12 else "")
+    return added
+
+
 def check(pydir):
     """What is wrong with runtime/python (an empty list means it is ready)."""
     pydir = Path(pydir); out = []
@@ -67,6 +108,9 @@ def check(pydir):
         for p in PTH_LINES + ["import site"]:
             if p not in have:
                 out.append(f"{pth.name} does not contain '{p}' (run this script again)")
+    for n in STDLIB_PYD:
+        if not (pydir / n).exists():
+            out.append(f"{n} is missing in {pydir} (a standard-library part of the embeddable Python; run this script again to fetch it)")
     sp = pydir / "Lib" / "site-packages"
     for name, mod in REQUIRED.items():
         if not ((sp / mod).is_dir() or (sp / (mod + ".py")).exists()):
@@ -100,6 +144,7 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="only check, do not download")
     a = ap.parse_args(argv)
     if not a.check:
+        restore_stdlib(a.python_dir)
         install(a.python_dir, a.platform)
     problems = check(a.python_dir)
     for p in problems:
