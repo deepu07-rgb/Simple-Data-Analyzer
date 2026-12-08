@@ -89,11 +89,15 @@ jobs:
           Stop-Process -Id $proc.Id -Force
 
       - name: Uninstall silently
+        timeout-minutes: 5
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath C:\stl-test\Uninstall.exe -ArgumentList '/S' -Wait -PassThru
-          Start-Sleep -Seconds 5
+          # _?= makes the uninstaller run in place and wait, so the result can be checked right after
+          $p = Start-Process -FilePath C:\stl-test\Uninstall.exe -ArgumentList '/S','_?=C:\stl-test' -Wait -PassThru
           Write-Host "uninstaller exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "uninstaller exit code $($p.ExitCode)" }
+          if (Test-Path C:\stl-test\runtime) { throw "the program files were not removed" }
+          if (Test-Path C:\stl-test\app.py) { throw "app.py was not removed" }
 
       - name: Keep the installer as a download
         uses: actions/upload-artifact@v4

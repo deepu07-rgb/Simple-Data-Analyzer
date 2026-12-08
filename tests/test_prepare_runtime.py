@@ -86,3 +86,10 @@ def test_embed_version_is_read_from_the_dll(tmp_path):
     d = tmp_path / "p"; d.mkdir(); (d / "python311.dll").write_bytes(b"\x00junk\x003.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024)\x00")
     assert P.embed_version(d) == "3.11.9"
     assert P.embed_version(ROOT / "runtime" / "python") in (None, "3.11.9")
+
+
+def test_every_installer_message_box_has_a_silent_answer():
+    """A silent (/S) install or uninstall must never wait for a click nobody can give (it hung a CI uninstall for 45 minutes)."""
+    nsi = (ROOT / "installer" / "Stellura.nsi").read_text(encoding="utf-8")
+    boxes = [l for l in nsi.splitlines() if l.strip().startswith("MessageBox ")]
+    assert boxes and all("/SD " in l for l in boxes), [l[:60] for l in boxes if "/SD " not in l]
