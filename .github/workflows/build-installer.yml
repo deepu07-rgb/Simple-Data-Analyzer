@@ -1,0 +1,113 @@
+name: Build Windows installer
+
+# Builds  Stellura-Setup-<version>.exe  on a real Windows machine, installs it silently, starts the installed app and checks
+# that it answers, then uninstalls it. The .exe is kept as a downloadable file of the run (Actions > this run > Artifacts).
+# Tick "release" to also attach it to a DRAFT pre-release (only people with write access to the repository can see a draft).
+#
+# Start it: GitHub > Actions > "Build Windows installer" > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also attach the installer to a draft pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write          # only used by the optional draft release step
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python packages for the build tools
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install NSIS (free installer compiler)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
+          $dir = "C:\Program Files (x86)\NSIS"
+          if (Test-Path $dir) { echo $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+
+      - name: Build the installer
+        shell: bash
+        run: python tools/make_installer.py
+
+      - name: Find the installer
+        id: exe
+        shell: bash
+        run: |
+          f=$(ls installer/Output/Stellura-Setup-*.exe | head -n 1)
+          echo "path=$f" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$f")" >> "$GITHUB_OUTPUT"
+          ls -l "$f"
+          sha256sum "$f"
+
+      - name: Install it silently (the AI pack is skipped in silent mode)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "${{ steps.exe.outputs.path }}" -ArgumentList '/S','/D=C:\stl-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          foreach ($f in 'app.py','engine.py','dist\Stellura.html','launch.bat','Uninstall.exe','runtime\python\python.exe') {
+            if (-not (Test-Path "C:\stl-test\$f")) { throw "missing after install: $f" }
+          }
+          Get-ChildItem C:\stl-test | Select-Object Name | Format-Table -HideTableHeaders
+
+      - name: Start the installed app and check it answers
+        shell: pwsh
+        run: |
+          $env:PORT = "5099"; $env:STELLURA_HOME = "$env:RUNNER_TEMP\stl-home"
+          & C:\stl-test\runtime\python\python.exe -c "import flask, pandas, numpy, duckdb, pyarrow, openpyxl, PIL; print('libraries load')"
+          if ($LASTEXITCODE -ne 0) { throw "the installed Python cannot load the program's libraries" }
+          $proc = Start-Process -FilePath C:\stl-test\runtime\python\python.exe -ArgumentList 'app.py' -WorkingDirectory C:\stl-test -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\app.out" -RedirectStandardError "$env:RUNNER_TEMP\app.err"
+          $ok = $false
+          foreach ($i in 1..90) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:5099/api/health -TimeoutSec 3; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ok) { Get-Content "$env:RUNNER_TEMP\app.err" -ErrorAction SilentlyContinue; throw "the installed app did not answer" }
+          $page = Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:5099/
+          if ($page.Content.Length -lt 1000000) { throw "the app page is unexpectedly small" }
+          Write-Host "installed app answers; page size $($page.Content.Length) bytes"
+          Stop-Process -Id $proc.Id -Force
+
+      - name: Uninstall silently
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath C:\stl-test\Uninstall.exe -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          Write-Host "uninstaller exit code $($p.ExitCode)"
+
+      - name: Keep the installer as a download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.exe.outputs.name }}
+          path: ${{ steps.exe.outputs.path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Draft pre-release (optional)
+        if: ${{ inputs.release }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="installer-$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          gh release create "$tag" "${{ steps.exe.outputs.path }}" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Stellura installer (build ${GITHUB_SHA::7})" \
+            --notes "Windows installer built by GitHub Actions from ${GITHUB_SHA}. It was installed silently, started and uninstalled on a clean Windows runner before this was published."
