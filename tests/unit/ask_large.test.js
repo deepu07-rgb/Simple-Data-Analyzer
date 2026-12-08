@@ -61,3 +61,19 @@ test('split / breakdown of one column counts its values; “place” and “staf
   const t = ask('which place has least staff'); assert.equal(t.intent, 'top'); assert.equal(name(t.x), 'District'); assert.equal(t.sort, 'asc');
   assert.equal(ask('pay distribution').intent, 'dist');                                  // a number's spread is still a histogram
 });
+
+test('“L5 or L6” and “Jaipur and Kota” are one list of values; “neither … nor” is a not-in list', () => {
+  const r = ask('how many employees are in Pay Level L5 or L6'); const c = (r.conds || [])[0]; assert.ok(c, 'cond'); assert.equal(name(c.col), 'Pay Level'); assert.equal(c.op, 'in'); assert.deepEqual(plain(c.values).slice().sort(), ['L5', 'L6']);
+  const d = ask('how many employees are in Jaipur and Kota'); const dc = (d.conds || [])[0]; assert.ok(dc, 'cond'); assert.equal(dc.op, 'in'); assert.deepEqual(plain(dc.values).slice().sort(), ['Jaipur', 'Kota']);
+  const n = ask('how many employees are neither in Jaipur nor Kota'); const ns = plain(n.conds || []); assert.equal(ns.length, 2); assert.ok(ns.every(x => x.op === 'neq' && name(x.col) === 'District'), JSON.stringify(ns));
+});
+
+test('“2010 or later” / “2005 or earlier” are year limits that include that year', () => {
+  const a = ask('how many employees joined in 2010 or later'); const ac = a.conds[0]; assert.equal(name(ac.col), 'Joining Date'); assert.equal(ac.op, 'years'); assert.equal(ac.value, 2010); assert.equal(ac.value2, null);
+  const b = ask('how many employees joined in 2005 or earlier'); const bc = b.conds[0]; assert.equal(bc.value, null); assert.equal(bc.value2, 2005);
+});
+
+test('“maximum / minimum <number> by <group>” keeps max / min instead of falling back to total', () => {
+  const r = ask('maximum basic pay by district'); assert.equal(r.fn, 'max'); assert.equal(name(r.x), 'District');
+  const m = ask('minimum basic pay by designation'); assert.equal(m.fn, 'min'); assert.equal(name(m.x), 'Designation');
+});
